@@ -35,81 +35,127 @@ function createSafeRenderer(container, { preserveDrawingBuffer = false } = {}) {
   }
 }
 
-/** Palet warna medali Guild RPG per Rank (F -> A) */
+/** Palet warna & metadata medali Guild RPG per Rank (F -> S) */
 function getGuildMedalPalette(rankInfo) {
   const rank = String(rankInfo?.rank || 'F').toUpperCase();
   const palettes = {
     F: {
-      rim: '#94A3B8',
-      rimEmissive: '#475569',
-      enamelInner: '#1E293B',
-      enamelOuter: '#0F172A',
-      border: '#CBD5E1',
-      letterTop: '#FFFFFF',
-      letterBottom: '#94A3B8',
-      star: '#CBD5E1',
+      rank: 'F',
+      label: 'Pemula',
+      beast: 'Anak Macan',
+      rim: '#C87D55',
+      rimEmissive: '#6E3B21',
+      accent: '#E09A6E',
+      enamelInner: '#362119',
+      enamelOuter: '#18100C',
+      border: '#D9A07C',
+      letterTop: '#FFF1E6',
+      letterBottom: '#C87D55',
+      star: '#E09A6E',
       stars: 1,
+      medalImage: './assets/medals/rank-f.png',
     },
     E: {
+      rank: 'E',
+      label: 'Pemula',
+      beast: 'Serigala Hutan',
       rim: '#34D399',
-      rimEmissive: '#059669',
-      enamelInner: '#0E2E24',
-      enamelOuter: '#071914',
+      rimEmissive: '#057A55',
+      accent: '#B48A5A',
+      enamelInner: '#0F2E24',
+      enamelOuter: '#071712',
       border: '#6EE7B7',
       letterTop: '#ECFDF5',
       letterBottom: '#34D399',
       star: '#6EE7B7',
       stars: 2,
+      medalImage: './assets/medals/rank-e.png',
     },
     D: {
-      rim: '#38BDF8',
-      rimEmissive: '#0284C7',
-      enamelInner: '#0C273D',
-      enamelOuter: '#061422',
-      border: '#7DD3FC',
+      rank: 'D',
+      label: 'Senior',
+      beast: 'Beruang Buas',
+      rim: '#60A5FA',
+      rimEmissive: '#1D4ED8',
+      accent: '#93C5FD',
+      enamelInner: '#13263E',
+      enamelOuter: '#091220',
+      border: '#BAE6FD',
       letterTop: '#F0F9FF',
       letterBottom: '#38BDF8',
       star: '#7DD3FC',
       stars: 3,
+      medalImage: './assets/medals/rank-d.png',
     },
     C: {
-      rim: '#818CF8',
-      rimEmissive: '#4F46E5',
-      enamelInner: '#1E1842',
-      enamelOuter: '#0E0B22',
-      border: '#C4B5FD',
-      letterTop: '#F5F3FF',
-      letterBottom: '#818CF8',
-      star: '#C4B5FD',
+      rank: 'C',
+      label: 'Senior',
+      beast: 'Macan Kumbang',
+      rim: '#A855F7',
+      rimEmissive: '#581C87',
+      accent: '#C084FC',
+      enamelInner: '#211338',
+      enamelOuter: '#0E0819',
+      border: '#D8B4FE',
+      letterTop: '#FAF5FF',
+      letterBottom: '#A855F7',
+      star: '#C084FC',
       stars: 4,
+      medalImage: './assets/medals/rank-c.png',
     },
     B: {
+      rank: 'B',
+      label: 'Veteran',
+      beast: 'Harimau Loreng',
       rim: '#FBBF24',
-      rimEmissive: '#D97706',
-      enamelInner: '#33230A',
-      enamelOuter: '#160F04',
+      rimEmissive: '#B45309',
+      accent: '#FDE68A',
+      enamelInner: '#36240B',
+      enamelOuter: '#170F05',
       border: '#FDE68A',
       letterTop: '#FFFBEB',
       letterBottom: '#F59E0B',
       star: '#FDE68A',
       stars: 5,
+      medalImage: './assets/medals/rank-b.png',
     },
     A: {
-      rim: '#F43F5E',
-      rimEmissive: '#F59E0B',
-      enamelInner: '#3A0D1B',
-      enamelOuter: '#17050B',
+      rank: 'A',
+      label: 'Komandan',
+      beast: 'Singa Panglima',
+      rim: '#F59E0B',
+      rimEmissive: '#DC2626',
+      accent: '#FCA5A5',
+      enamelInner: '#3B1114',
+      enamelOuter: '#180608',
       border: '#FDE68A',
       letterTop: '#FFFBEB',
-      letterBottom: '#FBBF24',
+      letterBottom: '#F59E0B',
       star: '#FBBF24',
       stars: 6,
+      medalImage: './assets/medals/rank-a.png',
+    },
+    S: {
+      rank: 'S',
+      label: 'Legenda',
+      beast: 'Naga Purba',
+      rim: '#38BDF8',
+      rimEmissive: '#0284C7',
+      accent: '#E0F2FE',
+      enamelInner: '#0C2B4D',
+      enamelOuter: '#040E1F',
+      border: '#7DD3FC',
+      letterTop: '#F0F9FF',
+      letterBottom: '#38BDF8',
+      star: '#7DD3FC',
+      stars: 7,
+      medalImage: './assets/medals/rank-s.png',
     },
   };
   return palettes[rank] || palettes.F;
 }
 
-/** Menggambar bintang 5 sudut untuk hiasan bagian atas medali */
+/** Menggambar bintang 5 sudut untuk hiasan bagian belakang medali */
 function drawStar(ctx, cx, cy, outerR, innerR, color) {
   ctx.save();
   ctx.beginPath();
@@ -128,136 +174,147 @@ function drawStar(ctx, cx, cy, outerR, innerR, color) {
 }
 
 /**
- * Membuat tekstur resolusi tinggi 512x512 untuk sisi depan & belakang Medali Guild 3D.
+ * Membuat tekstur resolusi tinggi 512x512 untuk sisi belakang Medali Guild 3D
+ * (engraved metallic backplate dengan nama beast, huruf rank, & bintang 1–7).
  */
-function createGuildMedalTexture(rankInfo) {
-  const rank = String(rankInfo?.rank || 'F').toUpperCase();
-  const label = String(rankInfo?.label || 'Pemula').toUpperCase();
+function createGuildMedalBackTexture(rankInfo) {
   const pal = getGuildMedalPalette(rankInfo);
+  const rank = pal.rank;
+  const label = String(rankInfo?.label || pal.label).toUpperCase();
+  const beast = String(rankInfo?.beast || pal.beast).toUpperCase();
 
-  const texSize = 512;
   const size = 512;
   const cx = size / 2;
   const cy = size / 2;
   const canvas = document.createElement('canvas');
-  canvas.width = texSize;
-  canvas.height = texSize;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  // Background enamel radial gradient
-  const bg = ctx.createRadialGradient(cx, cy - 45, 25, cx, cy, size * 0.5);
+  // Deep brushed enamel radial gradient
+  const bg = ctx.createRadialGradient(cx, cy - 40, 20, cx, cy, size * 0.52);
   bg.addColorStop(0, pal.enamelInner);
-  bg.addColorStop(0.75, pal.enamelOuter);
-  bg.addColorStop(1, '#090E18');
+  bg.addColorStop(0.76, pal.enamelOuter);
+  bg.addColorStop(1, '#070B14');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
 
-  // Diagonal subtle metallic sheen
+  // Subtle concentric lathe rings
+  for (let r = 80; r <= 232; r += 16) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Diagonal metallic sheen
   const sheen = ctx.createLinearGradient(0, 0, size, size);
-  sheen.addColorStop(0, 'rgba(255,255,255,0.12)');
-  sheen.addColorStop(0.35, 'rgba(255,255,255,0.03)');
-  sheen.addColorStop(0.55, 'rgba(255,255,255,0)');
-  sheen.addColorStop(1, 'rgba(255,255,255,0.08)');
+  sheen.addColorStop(0, 'rgba(255,255,255,0.14)');
+  sheen.addColorStop(0.4, 'rgba(255,255,255,0.02)');
+  sheen.addColorStop(0.65, 'rgba(255,255,255,0)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0.1)');
   ctx.fillStyle = sheen;
   ctx.fillRect(0, 0, size, size);
 
-  // Double engraved guild circular borders
+  // Double engraved borders
   ctx.strokeStyle = pal.rim;
-  ctx.lineWidth = 10;
+  ctx.lineWidth = 12;
   ctx.beginPath();
-  ctx.arc(cx, cy, 228, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 224, 0, Math.PI * 2);
   ctx.stroke();
 
   ctx.strokeStyle = pal.border;
   ctx.lineWidth = 3;
   ctx.globalAlpha = 0.72;
   ctx.beginPath();
-  ctx.arc(cx, cy, 206, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 200, 0, Math.PI * 2);
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  // Inner notch ticks around rim
+  // Inner notch ticks
   const tickCount = 24;
   for (let i = 0; i < tickCount; i += 1) {
     const a = (i / tickCount) * Math.PI * 2;
-    const inner = i % 3 === 0 ? 190 : 197;
-    const outer = 205;
+    const inner = i % 3 === 0 ? 182 : 190;
     ctx.strokeStyle = i % 3 === 0 ? pal.border : pal.rim;
     ctx.lineWidth = i % 3 === 0 ? 4 : 2;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
-    ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
+    ctx.lineTo(cx + Math.cos(a) * 199, cy + Math.sin(a) * 199);
     ctx.stroke();
   }
 
-  // Subtle guild shield outline behind rank letter
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - 115);
-  ctx.lineTo(cx + 95, cy - 82);
-  ctx.lineTo(cx + 80, cy + 48);
-  ctx.lineTo(cx, cy + 110);
-  ctx.lineTo(cx - 80, cy + 48);
-  ctx.lineTo(cx - 95, cy - 82);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
-  ctx.fill();
-  ctx.strokeStyle = pal.rim;
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 5;
-  ctx.stroke();
-  ctx.restore();
-
-  // Top Rank Stars (arc)
-  const stars = Math.min(6, Math.max(1, pal.stars));
-  const spacing = stars === 1 ? 0 : 28;
-  const startAngle = -Math.PI / 2 - ((stars - 1) * 0.14) / 2;
+  // Top Rank Stars (arc 1–7)
+  const stars = Math.min(7, Math.max(1, pal.stars));
+  const step = stars >= 6 ? 0.145 : 0.17;
+  const startAngle = -Math.PI / 2 - ((stars - 1) * step) / 2;
   for (let i = 0; i < stars; i += 1) {
-    const angle = stars === 1 ? -Math.PI / 2 : startAngle + i * 0.14;
-    const sr = 154;
-    const sx = cx + Math.cos(angle) * sr;
-    const sy = cy + Math.sin(angle) * sr;
-    drawStar(ctx, sx, sy, stars <= 2 ? 15 : 11, stars <= 2 ? 7 : 5, pal.star);
-    void spacing;
+    const angle = stars === 1 ? -Math.PI / 2 : startAngle + i * step;
+    const sr = 148;
+    drawStar(
+      ctx,
+      cx + Math.cos(angle) * sr,
+      cy + Math.sin(angle) * sr,
+      stars <= 2 ? 15 : 11,
+      stars <= 2 ? 7 : 5,
+      pal.star
+    );
   }
 
-  // Giant bold metallic Rank Letter ("F", "E", "D", "C", "B", "A")
-  const letterGrad = ctx.createLinearGradient(cx, cy - 95, cx, cy + 95);
+  // Giant metallic Rank Letter
+  const letterGrad = ctx.createLinearGradient(cx, cy - 90, cx, cy + 75);
   letterGrad.addColorStop(0, pal.letterTop);
   letterGrad.addColorStop(1, pal.letterBottom);
-
   ctx.save();
-  ctx.font = '800 220px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+  ctx.font = '800 186px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 14;
-  ctx.strokeStyle = 'rgba(5, 8, 16, 0.72)';
-  ctx.strokeText(rank, cx, cy + 6);
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = 'rgba(5, 8, 16, 0.78)';
+  ctx.strokeText(rank, cx, cy - 8);
   ctx.shadowColor = pal.rim;
-  ctx.shadowBlur = 18;
+  ctx.shadowBlur = 16;
   ctx.fillStyle = letterGrad;
-  ctx.fillText(rank, cx, cy + 6);
+  ctx.fillText(rank, cx, cy - 8);
   ctx.restore();
 
-  // Bottom engraved ribbon label: "RANK F • PEMULA"
+  // Beast name engraved text
   ctx.save();
-  const pillW = 286;
-  const pillH = 44;
+  ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = pal.border;
+  ctx.fillText(beast, cx, cy + 90);
+  ctx.restore();
+
+  // Bottom engraved ribbon pill
+  ctx.save();
+  const pillW = 290;
+  const pillH = 42;
   const pillX = cx - pillW / 2;
-  const pillY = cy + 124;
-  ctx.fillStyle = 'rgba(8, 12, 22, 0.78)';
+  const pillY = cy + 122;
+  ctx.fillStyle = 'rgba(8, 12, 22, 0.85)';
   ctx.strokeStyle = pal.border;
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(pillX, pillY, pillW, pillH, 22);
+  ctx.roundRect(pillX, pillY, pillW, pillH, 21);
   ctx.fill();
   ctx.stroke();
 
-  ctx.font = '800 21px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = pal.letterTop;
   ctx.fillText(`RANK ${rank} • ${label}`, cx, pillY + pillH / 2 + 1);
+  ctx.restore();
+
+  // Subtle LEVELUP stamp at top arch
+  ctx.save();
+  ctx.font = '700 13px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fillText('LEVELUP GUILD', cx, cy - 178);
   ctx.restore();
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -267,9 +324,154 @@ function createGuildMedalTexture(rankInfo) {
   return texture;
 }
 
+/** Membuat bump map grayscale dari HTMLImageElement agar pencahayaan relief 3D hidup */
+function createBumpTextureFromImage(img) {
+  try {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, size, size);
+    const imgData = ctx.getImageData(0, 0, size, size);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = Math.round(d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114);
+      const a = d[i + 3] / 255;
+      const v = Math.round(lum * a);
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = v;
+      d[i + 3] = 255;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    const bumpTex = new THREE.CanvasTexture(canvas);
+    bumpTex.needsUpdate = true;
+    return bumpTex;
+  } catch {
+    return null;
+  }
+}
+
+/** Membangun siluet ExtrudeGeometry 3D unik untuk tiap Rank F–S */
+function createRankBackingShape(rank) {
+  const shape = new THREE.Shape();
+  if (rank === 'F') {
+    // 5-point heraldic shield (Anak Macan)
+    shape.moveTo(0, 0.86);
+    shape.lineTo(0.74, 0.62);
+    shape.lineTo(0.62, -0.34);
+    shape.lineTo(0, -0.94);
+    shape.lineTo(-0.62, -0.34);
+    shape.lineTo(-0.74, 0.62);
+    shape.closePath();
+  } else if (rank === 'E') {
+    // Crescent-inspired rounded emblem (Serigala Hutan)
+    shape.absarc(0, -0.02, 0.84, 0, Math.PI * 2, false);
+  } else if (rank === 'D') {
+    // Spiked fortress shield (Beruang Buas)
+    shape.moveTo(0, 0.9);
+    shape.lineTo(0.74, 0.64);
+    shape.lineTo(0.68, -0.32);
+    shape.lineTo(0, -0.96);
+    shape.lineTo(-0.68, -0.32);
+    shape.lineTo(-0.74, 0.64);
+    shape.closePath();
+  } else if (rank === 'C') {
+    // 4-point obsidian cross-star (Macan Kumbang)
+    shape.moveTo(0, 1.0);
+    shape.lineTo(0.32, 0.34);
+    shape.lineTo(0.98, 0);
+    shape.lineTo(0.32, -0.34);
+    shape.lineTo(0, -1.0);
+    shape.lineTo(-0.32, -0.34);
+    shape.lineTo(-0.98, 0);
+    shape.lineTo(-0.32, 0.34);
+    shape.closePath();
+  } else if (rank === 'B') {
+    // Octagonal apex crest (Harimau Loreng)
+    const r = 0.86;
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (i === 0) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
+    }
+    shape.closePath();
+  } else if (rank === 'A') {
+    // Paladin lion shield (Singa Panglima)
+    shape.moveTo(0, 0.94);
+    shape.lineTo(0.68, 0.64);
+    shape.lineTo(0.78, 0.04);
+    shape.lineTo(0.54, -0.58);
+    shape.lineTo(0, -0.96);
+    shape.lineTo(-0.54, -0.58);
+    shape.lineTo(-0.78, 0.04);
+    shape.lineTo(-0.68, 0.64);
+    shape.closePath();
+  } else {
+    // Rank S mythic dragon crest (Naga Purba)
+    shape.moveTo(0, 0.96);
+    shape.lineTo(0.72, 0.72);
+    shape.lineTo(0.88, 0.06);
+    shape.lineTo(0.64, -0.58);
+    shape.lineTo(0, -0.98);
+    shape.lineTo(-0.64, -0.58);
+    shape.lineTo(-0.88, 0.06);
+    shape.lineTo(-0.72, 0.72);
+    shape.closePath();
+  }
+  return shape;
+}
+
+/** Shared cache untuk TextureLoader & bumpMap agar perpindahan rank instan */
+const medalTextureLoader = new THREE.TextureLoader();
+const medalAssetCache = new Map(); // url -> { colorTex, bumpTex, loaded }
+
+function getOrLoadMedalAsset(url, onLoad) {
+  if (!url) return null;
+  if (medalAssetCache.has(url)) {
+    const entry = medalAssetCache.get(url);
+    if (entry.loaded && onLoad) onLoad(entry);
+    else if (onLoad) entry.callbacks.push(onLoad);
+    return entry;
+  }
+
+  const entry = {
+    colorTex: null,
+    bumpTex: null,
+    loaded: false,
+    callbacks: onLoad ? [onLoad] : [],
+  };
+  medalAssetCache.set(url, entry);
+
+  medalTextureLoader.load(
+    url,
+    (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      tex.needsUpdate = true;
+      entry.colorTex = tex;
+      entry.bumpTex = createBumpTextureFromImage(tex.image);
+      entry.loaded = true;
+      const cbs = entry.callbacks.splice(0);
+      cbs.forEach((cb) => cb(entry));
+    },
+    undefined,
+    () => {
+      entry.callbacks.length = 0;
+    }
+  );
+  return entry;
+}
+
 /**
- * 1) 3D Guild Rank Medal Scene (Tab Level)
- * Mempertahankan animasi 3D putar, mengambang, cincin orbit, partikel, & drag sentuh.
+ * 1) 3D Sculpted Beast Rank Medal Scene (Tab Level & Modal Daftar Rank)
+ * - Menampilkan relief HD medali hewan buas (F Anak Macan .. S Naga Purba)
+ * - Extruded 3D backing frame, sayap/kapak/spike/obsidian unik tiap rank
+ * - Layered metallic thickness stack + engraved guild backplate 180°
+ * - Touch/pointer drag 360° mulus + animasi orbit & partikel
  */
 export class RankEmblemScene {
   constructor(container, fallbackEl, options = {}) {
@@ -279,12 +481,13 @@ export class RankEmblemScene {
     this.rafId = null;
     this.tier = -1;
     this.currentRankKey = '';
-    this.medalTexture = null;
+    this.currentRankCode = 'F';
+    this.backTexture = null;
     this.isDragging = false;
     this.lastX = 0;
     this.lastY = 0;
     this.targetRotY = 0;
-    this.targetRotX = 0.08;
+    this.targetRotX = 0.06;
     this.clock = new THREE.Clock();
 
     this.renderer = createSafeRenderer(container, options);
@@ -296,85 +499,107 @@ export class RankEmblemScene {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, this.getAspect(), 0.1, 100);
-    this.camera.position.z = 4.45;
+    this.camera.position.z = 4.65;
 
-    // Pencahayaan 3 titik agar logam medali berkilau realistis & huruf tetap tajam
-    const ambient = new THREE.AmbientLight(0xffffff, 1.05);
-    this.frontFill = new THREE.DirectionalLight(0xffffff, 0.9);
-    this.frontFill.position.set(0, 0.6, 5);
-    this.keyLight = new THREE.DirectionalLight(0x94a3b8, 1.9);
-    this.keyLight.position.set(3, 4, 4);
-    this.rimLight = new THREE.DirectionalLight(0x38bdf8, 1.35);
+    // Pencahayaan 3 titik studio agar relief logam berkilau tajam saat diputar
+    const ambient = new THREE.AmbientLight(0xffffff, 1.15);
+    this.frontFill = new THREE.DirectionalLight(0xffffff, 1.05);
+    this.frontFill.position.set(0, 0.5, 5.5);
+    this.keyLight = new THREE.DirectionalLight(0xfde68a, 1.85);
+    this.keyLight.position.set(3.2, 4, 4);
+    this.rimLight = new THREE.DirectionalLight(0x38bdf8, 1.5);
     this.rimLight.position.set(-4, -2, 3);
-    this.scene.add(ambient, this.frontFill, this.keyLight, this.rimLight);
+    this.backLight = new THREE.DirectionalLight(0xe2e8f0, 1.0);
+    this.backLight.position.set(0, 1, -5);
+    this.scene.add(ambient, this.frontFill, this.keyLight, this.rimLight, this.backLight);
 
-    // Group utama (terpengaruh drag sentuh & floating bob)
+    // Group utama (drag sentuh & floating bob)
     this.group = new THREE.Group();
     this.scene.add(this.group);
 
-    // Sub-group Medali Guild 3D
+    // Sub-group Medali 3D
     this.medalGroup = new THREE.Group();
     this.group.add(this.medalGroup);
 
     this.rimMaterial = new THREE.MeshStandardMaterial({
-      color: 0x94a3b8,
-      emissive: 0x475569,
+      color: 0xc87d55,
+      emissive: 0x6e3b21,
       emissiveIntensity: 0.34,
-      metalness: 0.78,
+      metalness: 0.8,
       roughness: 0.24,
     });
 
-    // Badan koin medali (tajam HD, tetap hemat GPU lewat throttle 30fps saat idle)
-    const bodySegs = 48;
-    const ringSegs = 64;
-    const bodyGeo = new THREE.CylinderGeometry(1.02, 1.02, 0.2, bodySegs);
-    bodyGeo.rotateX(Math.PI / 2);
-    this.medalBody = new THREE.Mesh(bodyGeo, this.rimMaterial);
-    this.medalGroup.add(this.medalBody);
+    // Dynamic 3D backing frame & rank-specific sculpted ornaments
+    this.frameGroup = new THREE.Group();
+    this.medalGroup.add(this.frameGroup);
 
-    // Bingkai bevel luar medali
-    const outerBevelGeo = new THREE.TorusGeometry(1.02, 0.088, 16, ringSegs);
-    this.outerBevel = new THREE.Mesh(outerBevelGeo, this.rimMaterial);
-    this.medalGroup.add(this.outerBevel);
-
-    // Ring kait gantung khas medal guild di bagian atas
-    const bailGeo = new THREE.TorusGeometry(0.16, 0.042, 10, 24);
-    this.bailMesh = new THREE.Mesh(bailGeo, this.rimMaterial);
-    this.bailMesh.position.set(0, 1.15, 0);
-    this.medalGroup.add(this.bailMesh);
-
-    // Sisi depan & belakang dengan CanvasTexture Guild Badge (huruf F, E, D, C, B, A)
-    const faceGeo = new THREE.CircleGeometry(0.95, bodySegs);
-    this.faceMaterial = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      metalness: 0.28,
-      roughness: 0.35,
-    });
-    this.frontFace = new THREE.Mesh(faceGeo, this.faceMaterial);
-    this.frontFace.position.z = 0.105;
-    this.backFace = new THREE.Mesh(faceGeo, this.faceMaterial);
-    this.backFace.position.z = -0.105;
-    this.backFace.rotation.y = Math.PI;
-    this.medalGroup.add(this.frontFace, this.backFace);
-
-    // Ornamen 3D spesifik per tier Rank (rivet, crest, sunburst spikes)
     this.ornamentGroup = new THREE.Group();
     this.medalGroup.add(this.ornamentGroup);
 
-    // Cincin orbit ganda
-    const ringGeo1 = new THREE.TorusGeometry(1.5, 0.024, 10, ringSegs);
-    this.ringMat1 = new THREE.MeshBasicMaterial({
-      color: 0x94a3b8,
+    // Lapisan ketebalan 3D alpha-mask (memberikan depth solid pada sayap/kapak/tanduk)
+    this.reliefPlaneGeo = new THREE.PlaneGeometry(2.38, 2.38);
+    this.depthSliceMats = [];
+    this.depthSlices = [];
+    const sliceZ = [0.105, 0.082, 0.058];
+    for (let i = 0; i < sliceZ.length; i += 1) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xc87d55,
+        emissive: 0x6e3b21,
+        emissiveIntensity: 0.24,
+        metalness: 0.85,
+        roughness: 0.28,
+        alphaTest: 0.22,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(this.reliefPlaneGeo, mat);
+      mesh.position.z = sliceZ[i];
+      mesh.visible = false;
+      this.depthSliceMats.push(mat);
+      this.depthSlices.push(mesh);
+      this.medalGroup.add(mesh);
+    }
+
+    // Sisi depan HD Sculpted Relief (PNG transparan + bump map otomatis)
+    this.frontReliefMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
       transparent: true,
-      opacity: 0.56,
+      alphaTest: 0.05,
+      metalness: 0.22,
+      roughness: 0.36,
+      side: THREE.FrontSide,
+    });
+    this.frontFace = new THREE.Mesh(this.reliefPlaneGeo, this.frontReliefMat);
+    this.frontFace.position.z = 0.132;
+    this.frontFace.visible = false;
+    this.medalGroup.add(this.frontFace);
+
+    // Sisi belakang Engraved Guild Backplate (tampak saat diputar 180°)
+    const backGeo = new THREE.CircleGeometry(0.76, 48);
+    this.backMaterial = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      metalness: 0.26,
+      roughness: 0.34,
+    });
+    this.backFace = new THREE.Mesh(backGeo, this.backMaterial);
+    this.backFace.position.z = -0.105;
+    this.backFace.rotation.y = Math.PI;
+    this.medalGroup.add(this.backFace);
+
+    // Cincin orbit ganda
+    const ringSegs = 64;
+    const ringGeo1 = new THREE.TorusGeometry(1.56, 0.022, 10, ringSegs);
+    this.ringMat1 = new THREE.MeshBasicMaterial({
+      color: 0xc87d55,
+      transparent: true,
+      opacity: 0.52,
     });
     this.ring1 = new THREE.Mesh(ringGeo1, this.ringMat1);
     this.ring1.rotation.x = Math.PI * 0.38;
     this.group.add(this.ring1);
 
-    const ringGeo2 = new THREE.TorusGeometry(1.74, 0.015, 8, ringSegs);
+    const ringGeo2 = new THREE.TorusGeometry(1.8, 0.015, 8, ringSegs);
     this.ringMat2 = new THREE.MeshBasicMaterial({
-      color: 0x64748b,
+      color: 0x6e3b21,
       transparent: true,
       opacity: 0.34,
     });
@@ -383,11 +608,11 @@ export class RankEmblemScene {
     this.ring2.rotation.y = Math.PI * 0.22;
     this.group.add(this.ring2);
 
-    // Partikel debu kosmik halus
-    const pCount = 46;
+    // Partikel energi kosmik halus
+    const pCount = 52;
     const positions = new Float32Array(pCount * 3);
     for (let i = 0; i < pCount; i += 1) {
-      const r = 1.68 + Math.random() * 1.1;
+      const r = 1.65 + Math.random() * 1.15;
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
       positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
@@ -397,21 +622,23 @@ export class RankEmblemScene {
     const pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     this.particleMat = new THREE.PointsMaterial({
-      color: 0x94a3b8,
-      size: 0.058,
+      color: 0xc87d55,
+      size: 0.056,
       transparent: true,
       opacity: 0.72,
     });
     this.particles = new THREE.Points(pGeo, this.particleMat);
     this.scene.add(this.particles);
 
-    // Default initial Rank F Guild Medal agar langsung tajam sejak render pertama
+    // Default Rank F (Anak Macan)
     this.updateRank({
       rank: 'F',
       label: 'Pemula',
-      color: '#94A3B8',
-      secondary: '#64748B',
+      beast: 'Anak Macan',
+      color: '#C87D55',
+      secondary: '#7C4A32',
       tier: 0,
+      medalImage: './assets/medals/rank-f.png',
     });
 
     this.bindTouchRotation();
@@ -425,9 +652,9 @@ export class RankEmblemScene {
     return w / h;
   }
 
-  clearOrnamentGroup() {
-    while (this.ornamentGroup.children.length > 0) {
-      const child = this.ornamentGroup.children.pop();
+  clearGroup(grp) {
+    while (grp.children.length > 0) {
+      const child = grp.children.pop();
       if (child.geometry) child.geometry.dispose();
       if (child.material) {
         if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
@@ -436,65 +663,136 @@ export class RankEmblemScene {
     }
   }
 
-  rebuildMedalOrnaments(tier, primaryColor, secondaryColor) {
-    this.clearOrnamentGroup();
+  rebuildMedalGeometry(rankCode, primaryColor, secondaryColor, accentColor) {
+    this.clearGroup(this.frameGroup);
+    this.clearGroup(this.ornamentGroup);
+
+    const backingShape = createRankBackingShape(rankCode);
+    const extrudeGeo = new THREE.ExtrudeGeometry(backingShape, {
+      depth: 0.12,
+      bevelEnabled: true,
+      bevelThickness: 0.028,
+      bevelSize: 0.024,
+      bevelSegments: 2,
+      curveSegments: 24,
+    });
+    extrudeGeo.translate(0, 0, -0.06);
+    const backingMesh = new THREE.Mesh(extrudeGeo, this.rimMaterial);
+    backingMesh.position.z = -0.015;
+    this.frameGroup.add(backingMesh);
+
+    // Ring kait gantung kecil di atas medali
+    const bailGeo = new THREE.TorusGeometry(0.14, 0.036, 10, 24);
+    const bailMesh = new THREE.Mesh(bailGeo, this.rimMaterial);
+    bailMesh.position.set(0, rankCode === 'C' ? 1.12 : 1.04, 0);
+    this.frameGroup.add(bailMesh);
 
     const accentMat = new THREE.MeshStandardMaterial({
-      color: primaryColor,
+      color: accentColor,
       emissive: secondaryColor,
-      emissiveIntensity: 0.42,
-      metalness: 0.8,
+      emissiveIntensity: 0.44,
+      metalness: 0.82,
       roughness: 0.22,
     });
 
-    if (tier <= 1) {
-      // Rank F (4 rivets) & Rank E (6 studs) — klasik medal guild baja/perunggu
-      const count = tier === 0 ? 4 : 6;
-      const geo = new THREE.SphereGeometry(0.068, 12, 12);
-      for (let i = 0; i < count; i += 1) {
-        const a = (i / count) * Math.PI * 2 + Math.PI / 4;
-        const stud = new THREE.Mesh(geo.clone(), accentMat.clone());
-        stud.position.set(Math.cos(a) * 1.1, Math.sin(a) * 1.1, 0);
+    if (rankCode === 'F') {
+      // 4 rivet sudut perisai tembaga
+      const studGeo = new THREE.SphereGeometry(0.055, 10, 10);
+      [[-0.68, 0.56], [0.68, 0.56], [-0.56, -0.3], [0.56, -0.3]].forEach(([x, y]) => {
+        const stud = new THREE.Mesh(studGeo, accentMat.clone());
+        stud.position.set(x, y, 0.02);
         this.ornamentGroup.add(stud);
-      }
-      geo.dispose();
-    } else if (tier <= 3) {
-      // Rank D (Hexagon halo + 6 diamond crests) & Rank C (Octagon halo + 8 crests)
-      const sides = tier === 2 ? 6 : 8;
-      const haloGeo = new THREE.TorusGeometry(1.24, 0.025, 8, sides);
-      const halo = new THREE.Mesh(haloGeo, accentMat.clone());
-      this.ornamentGroup.add(halo);
-
-      const spikeGeo = new THREE.ConeGeometry(0.075, 0.24, 4);
-      for (let i = 0; i < sides; i += 1) {
-        const a = (i / sides) * Math.PI * 2;
-        const spike = new THREE.Mesh(spikeGeo.clone(), accentMat.clone());
-        spike.position.set(Math.cos(a) * 1.16, Math.sin(a) * 1.16, 0);
-        spike.rotation.z = a - Math.PI / 2;
+      });
+    } else if (rankCode === 'E') {
+      // Crescent emerald outer arc
+      const arcGeo = new THREE.TorusGeometry(0.95, 0.04, 10, 36, Math.PI * 1.45);
+      const arc = new THREE.Mesh(arcGeo, accentMat.clone());
+      arc.rotation.z = Math.PI * 0.78;
+      this.ornamentGroup.add(arc);
+    } else if (rankCode === 'D') {
+      // Fortress steel spikes
+      const spikeGeo = new THREE.ConeGeometry(0.075, 0.26, 4);
+      [
+        [-0.78, 0.52, Math.PI * 0.32],
+        [0.78, 0.52, -Math.PI * 0.32],
+        [-0.82, 0.06, Math.PI * 0.5],
+        [0.82, 0.06, -Math.PI * 0.5],
+        [-0.68, -0.44, Math.PI * 0.68],
+        [0.68, -0.44, -Math.PI * 0.68],
+      ].forEach(([x, y, rz]) => {
+        const spike = new THREE.Mesh(spikeGeo, accentMat.clone());
+        spike.position.set(x, y, 0.01);
+        spike.rotation.z = rz;
         this.ornamentGroup.add(spike);
+      });
+    } else if (rankCode === 'C') {
+      // 4 diagonal violet crystal blades
+      const bladeGeo = new THREE.OctahedronGeometry(0.14, 0);
+      for (let i = 0; i < 4; i += 1) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        const blade = new THREE.Mesh(bladeGeo, accentMat.clone());
+        blade.scale.set(0.55, 1.9, 0.4);
+        blade.position.set(Math.cos(a) * 0.76, Math.sin(a) * 0.76, 0.0);
+        blade.rotation.z = a - Math.PI / 2;
+        this.ornamentGroup.add(blade);
       }
-      spikeGeo.dispose();
+    } else if (rankCode === 'B') {
+      // Crossed golden battle-axe shafts behind crest
+      const shaftGeo = new THREE.CylinderGeometry(0.04, 0.04, 2.08, 10);
+      [-0.68, 0.68].forEach((rz) => {
+        const shaft = new THREE.Mesh(shaftGeo, accentMat.clone());
+        shaft.rotation.z = rz;
+        shaft.position.z = -0.05;
+        this.ornamentGroup.add(shaft);
+      });
+      const haloGeo = new THREE.TorusGeometry(1.18, 0.022, 10, 48);
+      this.ornamentGroup.add(new THREE.Mesh(haloGeo, accentMat.clone()));
+    } else if (rankCode === 'A') {
+      // Sweeping paladin wing blades & fiery halo
+      const wingGeo = new THREE.ConeGeometry(0.1, 0.42, 4);
+      [-1, 1].forEach((dir) => {
+        for (let i = 0; i < 4; i += 1) {
+          const feather = new THREE.Mesh(wingGeo, accentMat.clone());
+          feather.position.set(dir * (0.94 + i * 0.06), 0.1 + i * 0.16, -0.03);
+          feather.rotation.z = dir * -(Math.PI * 0.42 - i * 0.14);
+          this.ornamentGroup.add(feather);
+        }
+      });
+      const haloGeo = new THREE.TorusGeometry(1.24, 0.024, 10, 48);
+      this.ornamentGroup.add(new THREE.Mesh(haloGeo, accentMat.clone()));
     } else {
-      // Rank B (Veteran) & Rank A (Komandan): 12 sunburst rays + glowing outer halo
-      const spikes = 12;
-      const spikeGeo = new THREE.ConeGeometry(0.072, tier === 5 ? 0.34 : 0.28, 4);
-      for (let i = 0; i < spikes; i += 1) {
-        const a = (i / spikes) * Math.PI * 2;
-        const spike = new THREE.Mesh(spikeGeo.clone(), accentMat.clone());
-        const r = i % 2 === 0 ? 1.2 : 1.14;
-        spike.position.set(Math.cos(a) * r, Math.sin(a) * r, 0);
-        spike.rotation.z = a - Math.PI / 2;
-        if (i % 2 === 1) spike.scale.setScalar(0.76);
-        this.ornamentGroup.add(spike);
-      }
-      spikeGeo.dispose();
-
-      const haloGeo = new THREE.TorusGeometry(1.32, 0.022, 10, 48);
-      const halo = new THREE.Mesh(haloGeo, accentMat.clone());
-      this.ornamentGroup.add(halo);
+      // Rank S mythic lightning dragon wings + energized double halo
+      const wingGeo = new THREE.ConeGeometry(0.095, 0.48, 4);
+      [-1, 1].forEach((dir) => {
+        for (let i = 0; i < 5; i += 1) {
+          const horn = new THREE.Mesh(wingGeo, accentMat.clone());
+          horn.position.set(dir * (0.96 + i * 0.055), -0.06 + i * 0.17, -0.02);
+          horn.rotation.z = dir * -(Math.PI * 0.48 - i * 0.16);
+          this.ornamentGroup.add(horn);
+        }
+      });
+      const halo1 = new THREE.Mesh(new THREE.TorusGeometry(1.28, 0.026, 10, 56), accentMat.clone());
+      this.ornamentGroup.add(halo1);
     }
 
     accentMat.dispose();
+  }
+
+  applyLoadedMedalTexture(assetEntry, expectedRank) {
+    if (!assetEntry?.colorTex || this.currentRankCode !== expectedRank) return;
+    this.frontReliefMat.map = assetEntry.colorTex;
+    this.frontReliefMat.bumpMap = assetEntry.bumpTex || null;
+    this.frontReliefMat.bumpScale = 0.075;
+    this.frontReliefMat.needsUpdate = true;
+    this.frontFace.visible = true;
+
+    for (let i = 0; i < this.depthSliceMats.length; i += 1) {
+      const m = this.depthSliceMats[i];
+      m.alphaMap = null;
+      m.map = assetEntry.colorTex;
+      m.needsUpdate = true;
+      this.depthSlices[i].visible = true;
+    }
   }
 
   bindTouchRotation() {
@@ -508,8 +806,8 @@ export class RankEmblemScene {
       if (!this.isDragging) return;
       const dx = x - this.lastX;
       const dy = y - this.lastY;
-      this.targetRotY += dx * 0.012;
-      this.targetRotX = Math.max(-0.75, Math.min(0.75, this.targetRotX + dy * 0.008));
+      this.targetRotY += dx * 0.014;
+      this.targetRotX = Math.max(-0.85, Math.min(0.85, this.targetRotX + dy * 0.009));
       this.lastX = x;
       this.lastY = y;
     };
@@ -538,78 +836,54 @@ export class RankEmblemScene {
     const pal = getGuildMedalPalette(rankInfo);
     const primaryColor = new THREE.Color(pal.rim);
     const secondaryColor = new THREE.Color(pal.rimEmissive);
+    const accentColor = new THREE.Color(pal.accent);
 
     this.rimMaterial.color.copy(primaryColor);
     this.rimMaterial.emissive.copy(secondaryColor);
-    this.rimMaterial.emissiveIntensity = 0.28 + (rankInfo.tier || 0) * 0.05;
-    this.ringMat1.color.copy(primaryColor);
-    this.ringMat2.color.copy(secondaryColor);
-    this.particleMat.color.copy(primaryColor);
-    this.keyLight.color.copy(primaryColor);
-    this.rimLight.color.copy(secondaryColor);
+    this.rimMaterial.emissiveIntensity = 0.28 + (rankInfo.tier || 0) * 0.055;
 
-    const rankKey = `${rankInfo.rank}|${rankInfo.label}`;
-    if (this.currentRankKey !== rankKey) {
-      this.currentRankKey = rankKey;
-      const nextTex = createGuildMedalTexture(rankInfo);
-      if (this.medalTexture) this.medalTexture.dispose();
-      this.medalTexture = nextTex;
-      this.faceMaterial.map = nextTex;
-      this.faceMaterial.needsUpdate = true;
+    for (const m of this.depthSliceMats) {
+      m.color.copy(primaryColor).multiplyScalar(0.75);
+      m.emissive.copy(secondaryColor);
     }
 
-    if (this.tier !== rankInfo.tier) {
-      this.tier = rankInfo.tier || 0;
-      this.rebuildMedalOrnaments(this.tier, primaryColor, secondaryColor);
+    this.ringMat1.color.copy(primaryColor);
+    this.ringMat2.color.copy(secondaryColor);
+    this.particleMat.color.copy(pal.rank === 'S' ? accentColor : primaryColor);
+    this.keyLight.color.copy(primaryColor);
+    this.rimLight.color.copy(pal.rank === 'S' ? new THREE.Color('#38BDF8') : secondaryColor);
+
+    const rankKey = `${pal.rank}|${rankInfo.label || pal.label}|${pal.beast}`;
+    const rankChanged = this.currentRankKey !== rankKey;
+    this.currentRankCode = pal.rank;
+
+    if (rankChanged) {
+      this.currentRankKey = rankKey;
+      const nextBackTex = createGuildMedalBackTexture(rankInfo);
+      if (this.backTexture) this.backTexture.dispose();
+      this.backTexture = nextBackTex;
+      this.backMaterial.map = nextBackTex;
+      this.backMaterial.needsUpdate = true;
+
+      this.tier = rankInfo.tier ?? 0;
+      this.rebuildMedalGeometry(pal.rank, primaryColor, secondaryColor, accentColor);
+
+      // Hide previous relief briefly while switching to avoid stale image flash
+      this.frontFace.visible = false;
+      for (const s of this.depthSlices) s.visible = false;
+
+      const targetRank = pal.rank;
+      const imageUrl = rankInfo.medalImage || pal.medalImage;
+      getOrLoadMedalAsset(imageUrl, (entry) => {
+        this.applyLoadedMedalTexture(entry, targetRank);
+      });
     }
   }
 
-  /**
-   * Merender snapshot PNG 3D sudut 3/4 dari Rank tertentu untuk thumbnail 3D list.
-   */
+  /** Fallback snapshot PNG 3D (utama kini langsung memakai assets/medals/rank-*.png HD) */
   renderRankSnapshot(rankInfo) {
-    if (!this.renderer || !rankInfo) return '';
-    const wasActive = this.active;
-    const prevRotX = this.group.rotation.x;
-    const prevRotY = this.group.rotation.y;
-    const prevPosY = this.group.position.y;
-    const prevCamZ = this.camera.position.z;
-    const prevRing1 = this.ring1.visible;
-    const prevRing2 = this.ring2.visible;
-    const prevParticles = this.particles.visible;
-
-    this.active = false;
-    this.ring1.visible = false;
-    this.ring2.visible = false;
-    this.particles.visible = false;
-
-    this.updateRank(rankInfo);
-    this.camera.aspect = 1;
-    this.camera.position.z = 3.25;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(160, 160, false);
-
-    this.group.rotation.set(0.14, -0.34, 0);
-    this.group.position.set(0, 0, 0);
-    this.renderer.render(this.scene, this.camera);
-
-    let dataUrl = '';
-    try {
-      dataUrl = this.renderer.domElement.toDataURL('image/png');
-    } catch {
-      dataUrl = '';
-    }
-
-    this.ring1.visible = prevRing1;
-    this.ring2.visible = prevRing2;
-    this.particles.visible = prevParticles;
-    this.camera.position.z = prevCamZ;
-    this.group.rotation.set(prevRotX, prevRotY, 0);
-    this.group.position.y = prevPosY;
-    this.resize();
-    this.active = wasActive;
-
-    return dataUrl;
+    if (!rankInfo) return '';
+    return rankInfo.medalImage || getGuildMedalPalette(rankInfo).medalImage || '';
   }
 
   resize() {
@@ -636,17 +910,23 @@ export class RankEmblemScene {
       const elapsed = this.clock.elapsedTime;
 
       if (!this.isDragging) {
-        this.targetRotY += dt * (0.62 + this.tier * 0.05);
+        this.targetRotY += dt * (0.52 + this.tier * 0.045);
       }
 
       this.group.rotation.y += (this.targetRotY - this.group.rotation.y) * 0.1;
-      const idleTilt = !this.isDragging ? Math.sin(elapsed * 1.4) * 0.08 : 0;
+      const idleTilt = !this.isDragging ? Math.sin(elapsed * 1.4) * 0.07 : 0;
       this.group.rotation.x += (this.targetRotX + idleTilt - this.group.rotation.x) * 0.1;
-      this.group.position.y = Math.sin(elapsed * 2.1) * 0.09;
+      this.group.position.y = Math.sin(elapsed * 2.0) * 0.085;
 
-      this.ring1.rotation.z += dt * 0.52;
+      // Subtle lightning pulse for Rank S (Naga Purba)
+      if (this.currentRankCode === 'S') {
+        this.ringMat1.opacity = 0.5 + Math.sin(elapsed * 6.5) * 0.22;
+        this.rimMaterial.emissiveIntensity = 0.55 + Math.sin(elapsed * 5.2) * 0.2;
+      }
+
+      this.ring1.rotation.z += dt * 0.54;
       this.ring2.rotation.z -= dt * 0.36;
-      this.particles.rotation.y -= dt * 0.16;
+      this.particles.rotation.y -= dt * 0.18;
 
       this.renderer.render(this.scene, this.camera);
     };

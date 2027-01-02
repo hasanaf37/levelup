@@ -857,18 +857,21 @@ export const RANK_TIERS = [
   {
     rank: 'F',
     label: 'Pemula',
+    beast: 'Anak Macan',
     minLevel: 1,
     maxLevel: 4,
     minExp: calcExpForLevel(1),
-    color: '#94A3B8',
-    secondary: '#64748B',
+    color: '#C87D55',
+    secondary: '#7C4A32',
     tier: 0,
     stars: 1,
-    perk: 'Akses Paket Latihan Pemula',
+    medalImage: './assets/medals/rank-f.png',
+    perk: 'Anak Macan • Akses Paket Latihan Pemula',
   },
   {
     rank: 'E',
     label: 'Pemula',
+    beast: 'Serigala Hutan',
     minLevel: 5,
     maxLevel: 9,
     minExp: calcExpForLevel(5),
@@ -876,11 +879,13 @@ export const RANK_TIERS = [
     secondary: '#059669',
     tier: 1,
     stars: 2,
-    perk: 'Emblem Medali Emerald Bronze',
+    medalImage: './assets/medals/rank-e.png',
+    perk: 'Serigala Hutan • Medali Perunggu Emerald',
   },
   {
     rank: 'D',
     label: 'Senior',
+    beast: 'Beruang Buas',
     minLevel: 10,
     maxLevel: 15,
     minExp: calcExpForLevel(10),
@@ -888,54 +893,76 @@ export const RANK_TIERS = [
     secondary: '#0284C7',
     tier: 2,
     stars: 3,
-    perk: 'Membuka Paket Fisik Senior',
+    medalImage: './assets/medals/rank-d.png',
+    perk: 'Beruang Buas • Membuka Paket Fisik Senior',
   },
   {
     rank: 'C',
     label: 'Senior',
+    beast: 'Macan Kumbang',
     minLevel: 16,
     maxLevel: 22,
     minExp: calcExpForLevel(16),
-    color: '#818CF8',
-    secondary: '#4F46E5',
+    color: '#A855F7',
+    secondary: '#5B21B6',
     tier: 3,
     stars: 4,
-    perk: 'Emblem Medali Royal Indigo',
+    medalImage: './assets/medals/rank-c.png',
+    perk: 'Macan Kumbang • Crest Obsidian Ungu',
   },
   {
     rank: 'B',
     label: 'Veteran',
+    beast: 'Harimau Loreng',
     minLevel: 23,
     maxLevel: 30,
     minExp: calcExpForLevel(23),
     color: '#FBBF24',
-    secondary: '#D97706',
+    secondary: '#B45309',
     tier: 4,
     stars: 5,
-    perk: 'Membuka Paket Fisik Veteran',
+    medalImage: './assets/medals/rank-b.png',
+    perk: 'Harimau Loreng • Membuka Paket Fisik Veteran',
   },
   {
     rank: 'A',
     label: 'Komandan',
+    beast: 'Singa Panglima',
     minLevel: 31,
-    maxLevel: null,
+    maxLevel: 45,
     minExp: calcExpForLevel(31),
-    color: '#F43F5E',
-    secondary: '#F59E0B',
+    color: '#F59E0B',
+    secondary: '#DC2626',
     tier: 5,
     stars: 6,
-    perk: 'Membuka Paket Fisik Komandan',
+    medalImage: './assets/medals/rank-a.png',
+    perk: 'Singa Panglima • Membuka Paket Fisik Komandan',
+  },
+  {
+    rank: 'S',
+    label: 'Legenda',
+    beast: 'Naga Purba',
+    minLevel: 46,
+    maxLevel: null,
+    minExp: calcExpForLevel(46),
+    color: '#38BDF8',
+    secondary: '#60A5FA',
+    tier: 6,
+    stars: 7,
+    medalImage: './assets/medals/rank-s.png',
+    perk: 'Emblem Legendaris Naga Purba • Aura Petir',
   },
 ];
 
 /**
- * Pemetaan Level ke Rank & Label Gelar (Sesuai Spesifikasi Master Prompt):
- * - Level 1–4   : Rank F (Pemula)
- * - Level 5–9   : Rank E (Pemula)
- * - Level 10–15 : Rank D (Senior)
- * - Level 16–22 : Rank C (Senior)
- * - Level 23–30 : Rank B (Veteran)
- * - Level 31+   : Rank A (Komandan)
+ * Pemetaan Level ke Rank & Label Gelar:
+ * - Level 1–4   : Rank F (Pemula) — Anak Macan
+ * - Level 5–9   : Rank E (Pemula) — Serigala Hutan
+ * - Level 10–15 : Rank D (Senior) — Beruang Buas
+ * - Level 16–22 : Rank C (Senior) — Macan Kumbang
+ * - Level 23–30 : Rank B (Veteran) — Harimau Loreng
+ * - Level 31–45 : Rank A (Komandan) — Singa Panglima
+ * - Level 46+   : Rank S (Legenda) — Naga Purba
  */
 export function getRankInfo(level) {
   const lv = Math.max(1, Math.floor(Number(level) || 1));

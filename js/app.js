@@ -226,6 +226,49 @@ function setFisikRankListOpen(open) {
   }
 }
 
+function setLaunchCardIcon(container, iconName) {
+  if (!container) return;
+  const existing = container.querySelector('svg, i');
+  if (existing) existing.remove();
+  const nextIcon = document.createElement('i');
+  nextIcon.setAttribute('data-lucide', iconName);
+  container.insertBefore(nextIcon, container.firstChild);
+}
+
+function updateLaunchCardState(cardEl, {
+  isOpen,
+  openDesc,
+  defaultTitle,
+  defaultDesc,
+  defaultCta,
+  defaultIcon,
+}) {
+  if (!cardEl) return;
+  cardEl.classList.toggle('selected', isOpen);
+  cardEl.classList.toggle('is-close-mode', isOpen);
+  cardEl.setAttribute('aria-pressed', String(isOpen));
+  cardEl.setAttribute('aria-label', isOpen ? `Tutup latihan ${defaultTitle}` : `Pilih latihan ${defaultTitle}`);
+
+  const orbEl = cardEl.querySelector('.launch-card-orb');
+  const titleEl = cardEl.querySelector('.launch-card-title');
+  const descEl = cardEl.querySelector('.launch-card-desc');
+  const ctaEl = cardEl.querySelector('.launch-card-cta');
+  const ctaTextEl = ctaEl?.querySelector('span');
+
+  if (titleEl) titleEl.textContent = isOpen ? 'Tutup' : defaultTitle;
+  if (descEl) descEl.textContent = isOpen ? openDesc : defaultDesc;
+  if (ctaTextEl) ctaTextEl.textContent = isOpen ? 'Tutup' : defaultCta;
+
+  setLaunchCardIcon(orbEl, isOpen ? 'x' : defaultIcon);
+  if (ctaEl) {
+    const existingCtaIcon = ctaEl.querySelector('svg, i');
+    if (existingCtaIcon) existingCtaIcon.remove();
+    const nextCtaIcon = document.createElement('i');
+    nextCtaIcon.setAttribute('data-lucide', isOpen ? 'chevron-up' : 'arrow-right');
+    ctaEl.appendChild(nextCtaIcon);
+  }
+}
+
 function setLatihanMode(mode) {
   activeLatihanMode = mode === 'Fisik' || mode === 'IQ' ? mode : null;
   const fisikCard = $('chooseFisikCard');
@@ -234,15 +277,23 @@ function setLatihanMode(mode) {
   const isFisik = activeLatihanMode === 'Fisik';
   const isIq = activeLatihanMode === 'IQ';
 
-  fisikCard?.classList.toggle('selected', isFisik);
-  fisikCard?.setAttribute('aria-pressed', String(isFisik));
-  const fisikCtaText = fisikCard?.querySelector('.launch-card-cta span');
-  if (fisikCtaText) fisikCtaText.textContent = isFisik ? 'Tutup Fisik' : 'Pilih Fisik';
+  updateLaunchCardState(fisikCard, {
+    isOpen: isFisik,
+    openDesc: 'Ketuk untuk menutup latihan Fisik',
+    defaultTitle: 'Fisik',
+    defaultDesc: 'Push-up, Squat, Lari, Sit-up',
+    defaultCta: 'Pilih Fisik',
+    defaultIcon: 'dumbbell',
+  });
 
-  iqCard?.classList.toggle('selected', isIq);
-  iqCard?.setAttribute('aria-pressed', String(isIq));
-  const iqCtaText = iqCard?.querySelector('.launch-card-cta span');
-  if (iqCtaText) iqCtaText.textContent = isIq ? 'Tutup IQ' : 'Pilih IQ';
+  updateLaunchCardState(iqCard, {
+    isOpen: isIq,
+    openDesc: 'Ketuk untuk menutup latihan IQ',
+    defaultTitle: 'IQ',
+    defaultDesc: 'Belajar, membaca, coding, riset',
+    defaultCta: 'Pilih IQ',
+    defaultIcon: 'brain',
+  });
 
   $('latihanPickHint')?.classList.toggle('hidden', activeLatihanMode !== null);
   $('fisikForm')?.classList.toggle('hidden', !isFisik);
@@ -254,6 +305,8 @@ function setLatihanMode(mode) {
   } else if (activeLatihanMode === null) {
     setFisikRankListOpen(false);
   }
+
+  refreshIcons();
 }
 
 function updateFisikExpPreview() {
@@ -714,14 +767,8 @@ function ensureRankGuideSceneAndSnapshots() {
     rankGuideScene = new RankEmblemScene(
       $('rankGuideCanvasWrap'),
       $('rankGuide3dFallback'),
-      { preserveDrawingBuffer: true }
+      { preserveDrawingBuffer: false }
     );
-  }
-  for (const tier of RANK_TIERS) {
-    if (!rankMedalSnapshots.has(tier.rank)) {
-      const snap = rankGuideScene.renderRankSnapshot(tier);
-      if (snap) rankMedalSnapshots.set(tier.rank, snap);
-    }
   }
 }
 
@@ -729,10 +776,11 @@ function selectInspectedRank(tier) {
   if (!tier) return;
   inspectedRankKey = tier.rank;
   const lvRange = tier.maxLevel ? `LV ${tier.minLevel}–${tier.maxLevel}` : `LV ${tier.minLevel}+`;
+  const beastSuffix = tier.beast ? ` — ${tier.beast}` : '';
 
   const stage = $('rankGuide3dStage');
   if (stage) stage.style.setProperty('--preview-tier-color', tier.color);
-  $('rankGuideStageTitle').textContent = `Rank ${tier.rank} • ${tier.label}`;
+  $('rankGuideStageTitle').textContent = `Rank ${tier.rank} • ${tier.label}${beastSuffix}`;
   $('rankGuideStageSub').textContent = `${lvRange} • Min. ${tier.minExp.toLocaleString('id-ID')} EXP`;
 
   rankGuideScene?.updateRank(tier);
@@ -774,11 +822,12 @@ function renderRankGuideList() {
 
     const medalWrap = document.createElement('div');
     medalWrap.className = 'rank-guide-medal-3d';
-    const snapUrl = rankMedalSnapshots.get(tier.rank);
-    if (snapUrl) {
+    const thumbUrl = tier.medalImage || rankMedalSnapshots.get(tier.rank);
+    if (thumbUrl) {
       const img = document.createElement('img');
-      img.src = snapUrl;
-      img.alt = `Medali 3D Rank ${tier.rank}`;
+      img.src = thumbUrl;
+      img.alt = `Medali 3D Rank ${tier.rank}${tier.beast ? ` ${tier.beast}` : ''}`;
+      img.loading = 'lazy';
       medalWrap.appendChild(img);
     } else {
       const fb = document.createElement('span');
@@ -877,6 +926,27 @@ function closeRankGuideSheet() {
 }
 
 // ---------- Render Tab 4: LATIHAN (History Latihan) ----------
+function syncWorkoutHistoryMaxHeight(listEl = $('workoutHistoryList')) {
+  if (!listEl) return;
+  const items = listEl.querySelectorAll('.history-item');
+  if (items.length <= 2) {
+    listEl.classList.remove('is-scrollable');
+    listEl.style.maxHeight = '';
+    return;
+  }
+
+  listEl.classList.add('is-scrollable');
+  window.requestAnimationFrame(() => {
+    const h1 = items[0].getBoundingClientRect().height;
+    const h2 = items[1].getBoundingClientRect().height;
+    if (h1 > 0 && h2 > 0) {
+      const styles = window.getComputedStyle(listEl);
+      const gap = parseFloat(styles.rowGap || styles.gap) || 10;
+      listEl.style.maxHeight = `${Math.ceil(h1 + h2 + gap)}px`;
+    }
+  });
+}
+
 function renderLatihanTab() {
   const sessions = Array.isArray(store.sessions) ? store.sessions : [];
   $('historySessionCount').textContent = `${sessions.length} sesi`;
@@ -887,6 +957,7 @@ function renderLatihanTab() {
 
   if (sessions.length === 0) {
     emptyEl.classList.remove('hidden');
+    syncWorkoutHistoryMaxHeight(listEl);
     return;
   }
 
@@ -947,6 +1018,7 @@ function renderLatihanTab() {
     listEl.appendChild(item);
   }
 
+  syncWorkoutHistoryMaxHeight(listEl);
   refreshIcons();
 }
 
@@ -2962,7 +3034,7 @@ async function initApp() {
       appendStatDetailRow(
         rowsEl,
         nextTier ? `Target Rank ${nextTier.rank}` : 'Rank Tertinggi',
-        nextTier ? `Kurang ${Math.max(0, nextTier.minExp - totalExp).toLocaleString('id-ID')} EXP` : 'Tercapai (Komandan)'
+        nextTier ? `Kurang ${Math.max(0, nextTier.minExp - totalExp).toLocaleString('id-ID')} EXP` : 'Tercapai (Legenda)'
       );
     } else if (statKey === 'sessions') {
       titleEl.textContent = 'Rincian Sesi Selesai';
@@ -3374,6 +3446,12 @@ async function initApp() {
           syncExerciseMediaStage(currentStageMoveName, true);
         }
       }
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (store.activeTab === 'latihan') {
+      syncWorkoutHistoryMaxHeight();
     }
   });
 

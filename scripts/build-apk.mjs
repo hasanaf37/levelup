@@ -83,8 +83,10 @@ function main() {
     throw new Error('Built APK not found at: ' + builtApk);
   }
 
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const appVersion = String(pkg.version || '1.2.0').trim();
   fs.mkdirSync(DIST_APK_DIR, { recursive: true });
-  const targetApk = path.join(DIST_APK_DIR, 'LevelUP-v1.0.0.apk');
+  const targetApk = path.join(DIST_APK_DIR, `LevelUP-v${appVersion}.apk`);
   fs.copyFileSync(builtApk, targetApk);
 
   const sizeBytes = fs.statSync(targetApk).size;
