@@ -5,6 +5,8 @@
 // Otomatis beradaptasi dengan tema Dark/Light Mode.
 // ============================================================================
 
+import { getCurrentLocale, t } from './i18n.js';
+
 let trendChart = null;
 let ratioChart = null;
 
@@ -23,7 +25,7 @@ function readThemeColors() {
 /** Menghasilkan array 7 hari terakhir (label singkat + kunci YYYY-MM-DD lokal) */
 function getLast7Days() {
   const days = [];
-  const labelFmt = new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: 'numeric' });
+  const labelFmt = new Intl.DateTimeFormat(getCurrentLocale(), { weekday: 'short', day: 'numeric' });
   const now = new Date();
 
   for (let i = 6; i >= 0; i -= 1) {
@@ -102,6 +104,7 @@ export function renderCharts(sessions = []) {
 
     if (trendChart) {
       trendChart.data.labels = labels;
+      trendChart.data.datasets[0].label = t('level.dailyExpLabel');
       trendChart.data.datasets[0].data = dataExp;
       trendChart.data.datasets[0].backgroundColor = colors.fisik;
       trendChart.options.scales.x.ticks.color = colors.text;
@@ -115,7 +118,7 @@ export function renderCharts(sessions = []) {
           labels,
           datasets: [
             {
-              label: 'EXP Harian',
+              label: t('level.dailyExpLabel'),
               data: dataExp,
               backgroundColor: colors.fisik,
               borderRadius: 8,
@@ -165,7 +168,9 @@ export function renderCharts(sessions = []) {
   const ratioCanvas = document.getElementById('ratioChart');
   if (ratioCanvas) {
     const datasetValues = totalSec > 0 ? [fisikSec, iqSec] : [1, 1];
+    const ratioLabels = [t('cat.fisik'), t('cat.iq')];
     if (ratioChart) {
+      ratioChart.data.labels = ratioLabels;
       ratioChart.data.datasets[0].data = datasetValues;
       ratioChart.data.datasets[0].backgroundColor =
         totalSec > 0 ? [colors.fisik, colors.iq] : [colors.grid, colors.grid];
@@ -175,7 +180,7 @@ export function renderCharts(sessions = []) {
       ratioChart = new ChartLib(ratioCanvas, {
         type: 'doughnut',
         data: {
-          labels: ['Fisik', 'IQ'],
+          labels: ratioLabels,
           datasets: [
             {
               data: datasetValues,

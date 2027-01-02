@@ -2,6 +2,8 @@
 // LevelUP - Global State, RPG Level/EXP/Rank Formulas & Demo Mode Store
 // ============================================================================
 
+import { getCurrentTimeConfig, t } from './i18n.js';
+
 /** Durasi minimum latihan yang valid (detik) agar tidak terjadi spam EXP */
 export const MIN_VALID_DURATION_SECONDS = 10;
 
@@ -46,6 +48,7 @@ export const LEVEL_EXP_DIVISOR = 50;
 /** Kunci penyimpanan lokal */
 export const STORAGE_KEYS = {
   theme: 'levelup_theme',
+  lang: 'levelup_lang',
   demoState: 'levelup_demo_state_v1',
   userAvatarBg: 'levelup_user_avatar_bg_v1',
   userCache: 'levelup_user_cache_v1',
@@ -991,24 +994,27 @@ export function getRankInfo(level) {
   return RANK_TIERS[0];
 }
 
-/** Format durasi ringkas untuk statistik & leaderboard (contoh: "14j 32m") */
+/** Format durasi ringkas terlokalisasi untuk statistik & leaderboard */
 export function formatDurationCompact(totalSeconds) {
   const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
   const hours = Math.floor(sec / 3600);
   const minutes = Math.floor((sec % 3600) / 60);
   const remSec = sec % 60;
+  const uH = t('unit.h');
+  const uM = t('unit.m');
+  const uS = t('unit.s');
 
-  if (hours > 0) return `${hours}j ${minutes}m`;
-  if (minutes > 0) return `${minutes}m ${remSec}d`;
-  return `${remSec}d`;
+  if (hours > 0) return `${hours}${uH} ${minutes}${uM}`;
+  if (minutes > 0) return `${minutes}${uM} ${remSec}${uS}`;
+  return `${remSec}${uS}`;
 }
 
-/** Format jam-menit ringkas untuk kartu total waktu ("0j 0m") */
+/** Format jam-menit ringkas terlokalisasi untuk kartu total waktu */
 export function formatHoursMinutes(totalSeconds) {
   const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
   const hours = Math.floor(sec / 3600);
   const minutes = Math.floor((sec % 3600) / 60);
-  return `${hours}j ${minutes}m`;
+  return `${hours}${t('unit.h')} ${minutes}${t('unit.m')}`;
 }
 
 /** Format timer digital real-time (HH:MM:SS) */
@@ -1020,27 +1026,35 @@ export function formatTimerClock(totalSeconds) {
   return `${h}:${m}:${s}`;
 }
 
-/** Format tanggal & waktu Indonesia (contoh: "1 Jan 2027, 05:10 WIB") */
+/** Format tanggal & waktu terlokalisasi sesuai bahasa aktif & zona waktu */
 export function formatDateTimeID(isoString) {
   if (!isoString) return '-';
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return '-';
 
-  const datePart = new Intl.DateTimeFormat('id-ID', {
+  const cfg = getCurrentTimeConfig();
+  const dateOpts = {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
-  }).format(date);
-
-  const timePart = new Intl.DateTimeFormat('id-ID', {
+  };
+  const timeOpts = {
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
-  })
-    .format(date)
-    .replace('.', ':');
+    hour12: cfg.hour12,
+  };
+  if (cfg.timeZone) {
+    dateOpts.timeZone = cfg.timeZone;
+    timeOpts.timeZone = cfg.timeZone;
+  }
 
-  return `${datePart}, ${timePart} WIB`;
+  const datePart = new Intl.DateTimeFormat(cfg.locale, dateOpts).format(date);
+  let timePart = new Intl.DateTimeFormat(cfg.locale, timeOpts).format(date);
+  if (!cfg.hour12) {
+    timePart = timePart.replaceAll('.', ':');
+  }
+
+  return cfg.tzLabel ? `${datePart}, ${timePart} ${cfg.tzLabel}` : `${datePart}, ${timePart}`;
 }
 
 /** Sanitasi URL avatar untuk mencegah skema berbahaya (hanya izinkan https/http/data:image) */

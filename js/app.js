@@ -46,8 +46,20 @@ import { getDailyBots, getBotSessions, getPeriodRangeWib } from './bots.js';
 let leaderboardPeriod = 'month'; // Default: reset otomatis tiap awal bulan (WIB)
 let leaderboardAutoRefreshId = null;
 let leaderboardFetchSeq = 0;
+let lastLeaderboardRows = [];
 const LEADERBOARD_AUTO_REFRESH_MS = 30000;
-import { initClock } from './clock.js';
+import { initClock, setClockLocale } from './clock.js';
+import {
+  SUPPORTED_LANGUAGES,
+  getCurrentLanguage,
+  getCurrentTimeConfig,
+  initLanguage,
+  setLanguage,
+  t,
+  translateRankLabel,
+  translateRankBeast,
+  getLocalizedDailyMotivation,
+} from './i18n.js';
 import { RankEmblemScene, ProgressRingScene, CelebrationScene } from './threeScene.js';
 import { unlockMedalAudio, playSystemWelcomeSfx } from './medalSfx.js';
 import { ExerciseAnimator } from './exerciseAnimator.js';
@@ -261,9 +273,9 @@ function updateLaunchCardState(cardEl, {
   const ctaEl = cardEl.querySelector('.launch-card-cta');
   const ctaTextEl = ctaEl?.querySelector('span');
 
-  if (titleEl) titleEl.textContent = isOpen ? 'Tutup' : defaultTitle;
+  if (titleEl) titleEl.textContent = isOpen ? t('common.close') : defaultTitle;
   if (descEl) descEl.textContent = isOpen ? openDesc : defaultDesc;
-  if (ctaTextEl) ctaTextEl.textContent = isOpen ? 'Tutup' : defaultCta;
+  if (ctaTextEl) ctaTextEl.textContent = isOpen ? t('common.close') : defaultCta;
 
   setLaunchCardIcon(orbEl, isOpen ? 'x' : defaultIcon);
   if (ctaEl) {
@@ -285,19 +297,19 @@ function setLatihanMode(mode) {
 
   updateLaunchCardState(fisikCard, {
     isOpen: isFisik,
-    openDesc: 'Ketuk untuk menutup latihan Fisik',
-    defaultTitle: 'Fisik',
-    defaultDesc: 'Push-up, Squat, Lari, Sit-up',
-    defaultCta: 'Pilih Fisik',
+    openDesc: t('latihan.closeFisikDesc'),
+    defaultTitle: t('cat.fisik'),
+    defaultDesc: t('latihan.fisikDesc'),
+    defaultCta: t('latihan.pickFisik'),
     defaultIcon: 'dumbbell',
   });
 
   updateLaunchCardState(iqCard, {
     isOpen: isIq,
-    openDesc: 'Ketuk untuk menutup latihan IQ',
-    defaultTitle: 'IQ',
-    defaultDesc: 'Belajar, membaca, coding, riset',
-    defaultCta: 'Pilih IQ',
+    openDesc: t('latihan.closeIqDesc'),
+    defaultTitle: t('cat.iq'),
+    defaultDesc: t('latihan.iqDesc'),
+    defaultCta: t('latihan.pickIq'),
     defaultIcon: 'brain',
   });
 
@@ -496,7 +508,7 @@ function renderThemeOptions() {
 
     const modeChip = document.createElement('span');
     modeChip.className = 'theme-mode-chip';
-    modeChip.textContent = preset.mode === 'light' ? 'Terang' : 'Gelap';
+    modeChip.textContent = preset.mode === 'light' ? t('theme.light') : t('theme.dark');
 
     const checkDot = document.createElement('span');
     checkDot.className = 'theme-check-dot';
@@ -512,7 +524,9 @@ function renderThemeOptions() {
 
     const descEl = document.createElement('span');
     descEl.className = 'theme-option-desc';
-    descEl.textContent = preset.desc;
+    const descKey = `theme.desc.${preset.id}`;
+    const localizedDesc = t(descKey);
+    descEl.textContent = localizedDesc === descKey ? preset.desc : localizedDesc;
 
     btn.append(swatch, nameEl, descEl);
     btn.addEventListener('click', () => {
@@ -528,6 +542,85 @@ function openThemeModal() {
   renderThemeOptions();
   $('themeModalBackdrop')?.classList.remove('hidden');
   refreshIcons();
+}
+
+// ---------- Multi-Language Picker Popup (ID / EN / CN / JP) ----------
+function renderLangOptions() {
+  const grid = $('langOptionsGrid');
+  if (!grid) return;
+  const active = getCurrentLanguage();
+  grid.textContent = '';
+
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const isSelected = lang.code === active;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `lang-option-card${isSelected ? ' active' : ''}`;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(isSelected));
+    btn.addEventListener('click', () => {
+      applyAppLanguage(lang.code, { persist: true, silent: false });
+      $('langModalBackdrop')?.classList.add('hidden');
+    });
+
+    const badge = document.createElement('span');
+    badge.className = 'lang-option-badge';
+    badge.textContent = lang.code;
+
+    const name = document.createElement('span');
+    name.className = 'lang-option-name';
+    name.textContent = lang.nativeName;
+
+    const region = document.createElement('span');
+    region.className = 'lang-option-region';
+    region.textContent = lang.region;
+
+    btn.append(badge, name, region);
+
+    if (isSelected) {
+      const check = document.createElement('i');
+      check.setAttribute('data-lucide', 'check-circle-2');
+      check.className = 'lang-option-check';
+      btn.appendChild(check);
+    }
+
+    grid.appendChild(btn);
+  }
+}
+
+function openLangModal() {
+  renderLangOptions();
+  $('langModalBackdrop')?.classList.remove('hidden');
+  refreshIcons();
+}
+
+function applyAppLanguage(langCode, { persist = true, silent = false } = {}) {
+  const applied = setLanguage(langCode, { persist });
+  const meta = SUPPORTED_LANGUAGES.find((l) => l.code === applied) || SUPPORTED_LANGUAGES[0];
+  setClockLocale(getCurrentTimeConfig());
+
+  renderLangOptions();
+  renderThemeOptions();
+  renderAllTabs();
+  setAuthMode(authMode);
+  setLatihanMode(activeLatihanMode);
+  updateRankPeriodUI();
+  if (lastLeaderboardRows.length > 0) {
+    renderLeaderboard(lastLeaderboardRows);
+  }
+  if (!$('rankGuideSheetBackdrop')?.classList.contains('hidden')) {
+    renderRankGuideList();
+    const targetTier =
+      inspectedRankKey === '?'
+        ? GUEST_UNKNOWN_RANK
+        : RANK_TIERS.find((item) => item.rank === inspectedRankKey) || getRankInfo(getCurrentUserLevel());
+    selectInspectedRank(targetTier);
+  }
+  refreshIcons();
+
+  if (!silent) {
+    showToast(t('lang.changed', { name: meta.nativeName }), 'info');
+  }
 }
 
 // ---------- Router 5 Tab ----------
@@ -682,9 +775,13 @@ function renderLevelTab() {
 
     if (!guest) {
       const displayName = String(profile.full_name || 'Player').trim() || 'Player';
-      const daily = getDailyMotivation(new Date(), store.user?.id || displayName);
-      if (tagText) tagText.textContent = 'Semangat Hari Ini';
-      if (titleEl) titleEl.textContent = `Halo, ${displayName}! 👋`;
+      const daily = getLocalizedDailyMotivation(
+        new Date(),
+        store.user?.id || displayName,
+        getDailyMotivation
+      );
+      if (tagText) tagText.textContent = t('level.tagDaily');
+      if (titleEl) titleEl.textContent = t('level.haloGreet', { name: displayName });
       if (descEl) descEl.textContent = daily.motivation;
       if (sloganEl) {
         sloganEl.textContent = `“${daily.slogan}”`;
@@ -692,21 +789,18 @@ function renderLevelTab() {
       }
       if (ctaText) {
         ctaText.textContent = onboardingBannerMinimized
-          ? 'Latihan'
+          ? t('level.shortCta')
           : firstTime
-          ? 'Buat Latihan Pertamaku'
-          : 'Mulai Latihan Hari Ini';
+          ? t('level.onboardCta')
+          : t('level.dailyCta');
       }
     } else {
-      if (tagText) tagText.textContent = 'Petualangan Dimulai';
-      if (titleEl) titleEl.textContent = 'Mulai LevelUP Dirimu Sekarang!';
-      if (descEl) {
-        descEl.textContent =
-          'Catat sesi latihan Fisik atau IQ pertamamu dan lihat EXP, Level, serta 3D Emblem Rank milikmu berkembang.';
-      }
+      if (tagText) tagText.textContent = t('level.tagStart');
+      if (titleEl) titleEl.textContent = t('level.onboardTitle');
+      if (descEl) descEl.textContent = t('level.onboardDesc');
       if (sloganEl) {
         if (onboardingBannerMinimized) {
-          sloganEl.textContent = '“Mulai LevelUP Dirimu Sekarang!”';
+          sloganEl.textContent = `“${t('level.onboardTitle')}”`;
           sloganEl.classList.remove('hidden');
         } else {
           sloganEl.textContent = '';
@@ -714,7 +808,7 @@ function renderLevelTab() {
         }
       }
       if (ctaText) {
-        ctaText.textContent = onboardingBannerMinimized ? 'Latihan' : 'Buat Latihan Pertamaku';
+        ctaText.textContent = onboardingBannerMinimized ? t('level.shortCta') : t('level.onboardCta');
       }
     }
   }
@@ -731,28 +825,28 @@ function renderLevelTab() {
 
   if (guest) {
     if (greetingPrefix) greetingPrefix.textContent = '';
-    if (heroName) heroName.textContent = 'Unknown';
-    if (rankPillText) rankPillText.textContent = 'Rank ? (Unknown)';
+    if (heroName) heroName.textContent = t('level.unknown');
+    if (rankPillText) rankPillText.textContent = t('level.rankUnknown');
     if (rankPill) {
       rankPill.style.background = '#334155';
       rankPill.style.color = '#E2E8F0';
     }
     $('heroLevelPill').textContent = 'LVL 0';
-    if (expLabelPrefix) expLabelPrefix.textContent = 'Progress EXP • ';
+    if (expLabelPrefix) expLabelPrefix.textContent = t('level.expGuestPrefix');
     $('heroNextLevel').textContent = 'LVL 0';
     $('heroExpProgressText').textContent = '0 / 0 EXP';
     $('heroExpBarFill').style.width = '0%';
     $('heroExpProgressBarTrack')?.setAttribute('aria-valuenow', '0');
   } else {
-    if (greetingPrefix) greetingPrefix.textContent = 'Halo, ';
+    if (greetingPrefix) greetingPrefix.textContent = t('level.haloPrefix');
     if (heroName) heroName.textContent = profile.full_name || 'Player Baru';
-    if (rankPillText) rankPillText.textContent = `Rank ${rank.rank} (${rank.label})`;
+    if (rankPillText) rankPillText.textContent = `Rank ${rank.rank} (${translateRankLabel(rank.label)})`;
     if (rankPill) {
       rankPill.style.background = rank.color;
       rankPill.style.color = '';
     }
     $('heroLevelPill').textContent = `LV ${progress.level}`;
-    if (expLabelPrefix) expLabelPrefix.textContent = 'Progress EXP ke LV ';
+    if (expLabelPrefix) expLabelPrefix.textContent = t('level.expToLv');
     $('heroNextLevel').textContent = String(progress.level + 1);
     $('heroExpProgressText').textContent = `${progress.expInLevel} / ${progress.expNeeded} EXP`;
     $('heroExpBarFill').style.width = `${progress.percent.toFixed(1)}%`;
@@ -808,14 +902,15 @@ function selectInspectedRank(tier) {
     : tier.maxLevel
     ? `LV ${tier.minLevel}–${tier.maxLevel}`
     : `LV ${tier.minLevel}+`;
-  const beastSuffix = tier.beast ? ` — ${tier.beast}` : '';
+  const beastName = translateRankBeast(tier.rank, tier.beast || '');
+  const beastSuffix = beastName ? ` — ${beastName}` : '';
 
   const stage = $('rankGuide3dStage');
   if (stage) stage.style.setProperty('--preview-tier-color', tier.color);
-  $('rankGuideStageTitle').textContent = `Rank ${tier.rank} • ${tier.label}${beastSuffix}`;
+  $('rankGuideStageTitle').textContent = `Rank ${tier.rank} • ${translateRankLabel(tier.label)}${beastSuffix}`;
   $('rankGuideStageSub').textContent = tier.isMystery
-    ? `${lvRange} • 0 EXP • Login untuk membuka`
-    : `${lvRange} • Min. ${tier.minExp.toLocaleString('id-ID')} EXP`;
+    ? t('level.rankGuideSubMystery')
+    : t('level.rankGuideSub', { lvRange, exp: tier.minExp.toLocaleString('id-ID') });
 
   rankGuideScene?.updateRank(tier);
   rankGuideScene?.start();
@@ -832,8 +927,13 @@ function renderRankGuideList() {
   const currentRank = guest ? GUEST_UNKNOWN_RANK : getRankInfo(progress.level);
 
   $('rankGuideUserStatus').textContent = guest
-    ? 'Saat ini: Rank ? (Unknown) • LVL 0 • 0 EXP'
-    : `Saat ini: Rank ${currentRank.rank} (${currentRank.label}) • LV ${progress.level} • ${totalExp.toLocaleString('id-ID')} EXP`;
+    ? t('level.rankGuideStatusGuest')
+    : t('level.rankGuideStatusUser', {
+        rank: currentRank.rank,
+        label: translateRankLabel(currentRank.label),
+        lv: progress.level,
+        exp: totalExp.toLocaleString('id-ID'),
+      });
 
   const listEl = $('rankGuideList');
   listEl.textContent = '';
@@ -882,7 +982,7 @@ function renderRankGuideList() {
 
     const title = document.createElement('span');
     title.className = 'rank-guide-title';
-    title.textContent = `Rank ${tier.rank} • ${tier.label}`;
+    title.textContent = `Rank ${tier.rank} • ${translateRankLabel(tier.label)}`;
 
     const lvPill = document.createElement('span');
     lvPill.className = 'rank-guide-level';
@@ -897,7 +997,9 @@ function renderRankGuideList() {
 
     const perk = document.createElement('span');
     perk.className = 'rank-guide-perk';
-    perk.textContent = tier.perk;
+    const perkKey = `rankPerk.${tier.rank}`;
+    const localizedPerk = t(perkKey);
+    perk.textContent = localizedPerk === perkKey ? tier.perk : localizedPerk;
 
     info.append(head, stars, perk);
 
@@ -924,17 +1026,17 @@ function renderRankGuideList() {
     const status = document.createElement('span');
     if (isCurrent) {
       status.className = 'rank-guide-status current';
-      status.textContent = 'Saat Ini';
+      status.textContent = t('level.rankStatusCurrent');
     } else if (isReached) {
       status.className = 'rank-guide-status reached';
-      status.textContent = 'Tercapai ✓';
+      status.textContent = t('level.rankStatusReached');
     } else if (guest && idx === 0) {
       status.className = 'rank-guide-status locked';
-      status.textContent = 'Login untuk mulai';
+      status.textContent = t('level.rankStatusLogin');
     } else {
       const missing = Math.max(0, tier.minExp - totalExp);
       status.className = 'rank-guide-status locked';
-      status.textContent = `Kurang ${missing.toLocaleString('id-ID')}`;
+      status.textContent = t('level.rankStatusMissing', { exp: missing.toLocaleString('id-ID') });
     }
 
     right.append(minExpEl, status);
@@ -993,7 +1095,7 @@ function renderWorkoutHistory() {
   const listEl = $('workoutHistoryList');
   const emptyEl = $('workoutHistoryEmpty');
   if (!listEl || !emptyEl) return;
-  if (countEl) countEl.textContent = `${sessions.length} sesi`;
+  if (countEl) countEl.textContent = t('common.sessions', { n: sessions.length });
   listEl.textContent = '';
 
   if (sessions.length === 0) {
@@ -1018,11 +1120,11 @@ function renderWorkoutHistory() {
 
     const catBadge = document.createElement('span');
     catBadge.className = `badge ${s.category === 'IQ' ? 'badge-iq' : 'badge-fisik'}`;
-    catBadge.textContent = s.category;
+    catBadge.textContent = s.category === 'IQ' ? t('cat.iq') : t('cat.fisik');
 
     const statusBadge = document.createElement('span');
     statusBadge.className = `badge ${isSurrendered ? 'badge-status-surrender' : 'badge-status-done'}`;
-    statusBadge.textContent = isSurrendered ? 'Menyerah (-50% EXP)' : 'Selesai';
+    statusBadge.textContent = isSurrendered ? t('progress.statusSurrender') : t('progress.statusDone');
 
     badges.append(catBadge, statusBadge);
 
@@ -1052,7 +1154,7 @@ function renderWorkoutHistory() {
     dateEl.textContent = formatDateTimeID(s.completed_at);
 
     const durEl = document.createElement('span');
-    durEl.textContent = `Durasi: ${formatDurationCompact(s.duration_seconds)}`;
+    durEl.textContent = t('common.duration', { dur: formatDurationCompact(s.duration_seconds) });
 
     meta.append(dateEl, durEl);
     item.appendChild(meta);
@@ -2088,7 +2190,14 @@ function openCelebrationModal({
 function updateRankPeriodUI(now = new Date()) {
   const range = getPeriodRangeWib(leaderboardPeriod, now);
   const subtitleEl = $('rankPeriodSubtitle');
-  if (subtitleEl) subtitleEl.textContent = range.subtitle;
+  if (subtitleEl) {
+    subtitleEl.textContent =
+      range.period === 'day'
+        ? t('rank.subDay')
+        : range.period === 'year'
+        ? t('rank.subYear')
+        : t('rank.subMonth');
+  }
 
   document.querySelectorAll('#rankPeriodFilter .rank-period-btn').forEach((btn) => {
     const active = btn.dataset.period === range.period;
@@ -2264,6 +2373,7 @@ async function loadLeaderboard({ silent = false, showSkeleton = true } = {}) {
 }
 
 function renderLeaderboard(rows) {
+  lastLeaderboardRows = Array.isArray(rows) ? rows : [];
   const podiumEl = $('podiumGrid');
   const listEl = $('leaderboardList');
   const emptyEl = $('leaderboardEmpty');
@@ -2328,7 +2438,7 @@ function renderLeaderboard(rows) {
 
     const rankLabel = document.createElement('span');
     rankLabel.className = 'podium-rank-label';
-    rankLabel.textContent = `Rank ${r.rank} • ${r.label}`;
+    rankLabel.textContent = `Rank ${r.rank} • ${translateRankLabel(r.label)}`;
 
     card.append(crown, avatar, name, time, exp, rankLabel);
     podiumEl.appendChild(card);
@@ -2366,7 +2476,7 @@ function renderLeaderboard(rows) {
 
     const name = document.createElement('span');
     name.className = 'leader-name';
-    name.textContent = isMe ? `${p.full_name} (Kamu)` : p.full_name || 'Player';
+    name.textContent = isMe ? `${p.full_name}${t('rank.youSuffix')}` : p.full_name || 'Player';
 
     const sub = document.createElement('div');
     sub.className = 'leader-sub';
@@ -2375,7 +2485,7 @@ function renderLeaderboard(rows) {
     badge.className = 'badge badge-rank';
     badge.style.borderColor = r.color;
     badge.style.color = r.color;
-    badge.textContent = `Rank ${r.rank} • ${r.label}`;
+    badge.textContent = `Rank ${r.rank} • ${translateRankLabel(r.label)}`;
 
     const lvText = document.createElement('span');
     lvText.textContent = `LV ${lv}`;
@@ -2417,8 +2527,14 @@ async function openPlayerDetailSheet(player) {
     isCurrentUser: isSheetMe,
     avatarBg: player.avatar_bg,
   });
+  const periodText =
+    range.period === 'day'
+      ? t('rank.periodLabelDay')
+      : range.period === 'year'
+      ? t('rank.periodLabelYear')
+      : t('rank.periodLabelMonth');
   $('sheetPlayerName').textContent = player.full_name || 'Player';
-  $('sheetPlayerMeta').textContent = `Rank ${r.rank} • ${r.label} • ${range.label}: ${formatDurationCompact(
+  $('sheetPlayerMeta').textContent = `Rank ${r.rank} • ${translateRankLabel(r.label)} • ${periodText}: ${formatDurationCompact(
     player.period_duration_seconds
   )} (${Number(player.period_exp || 0).toLocaleString('id-ID')} EXP)`;
 
@@ -2467,7 +2583,7 @@ async function openPlayerDetailSheet(player) {
 
       const badge = document.createElement('span');
       badge.className = `badge ${s.category === 'IQ' ? 'badge-iq' : 'badge-fisik'}`;
-      badge.textContent = s.category;
+      badge.textContent = s.category === 'IQ' ? t('cat.iq') : t('cat.fisik');
 
       top.append(title, badge);
       item.appendChild(top);
@@ -2758,11 +2874,11 @@ function setAuthMode(mode) {
   $('authAgeGroup')?.classList.toggle('hidden', authMode !== 'register');
   $('authUsername').setAttribute(
     'placeholder',
-    authMode === 'register' ? 'Contoh: raka_pratama (tanpa spasi)' : 'Masukkan username'
+    authMode === 'register' ? t('auth.usernamePhReg') : t('auth.usernamePhLogin')
   );
   $('authError').classList.add('hidden');
   $('authSubmitBtn').querySelector('span').textContent =
-    authMode === 'register' ? 'Buat Akun Baru' : 'Masuk ke LevelUP';
+    authMode === 'register' ? t('auth.submitReg') : t('auth.submitLogin');
   $('authPassword').setAttribute(
     'autocomplete',
     authMode === 'register' ? 'new-password' : 'current-password'
@@ -2813,12 +2929,10 @@ function playSoloLevelingWelcomeTransition(displayName, isRegister = false) {
   const titleEl = $('welcomeSlTitle');
   const subEl = $('welcomeSlSub');
 
-  if (tagEl) tagEl.textContent = isRegister ? 'SYSTEM • PLAYER AWAKENING' : 'SYSTEM • ACCESS GRANTED';
-  if (titleEl) titleEl.textContent = `Selamat Datang, ${cleanName}`;
+  if (tagEl) tagEl.textContent = isRegister ? t('auth.welcomeTagReg') : t('auth.welcomeTagLogin');
+  if (titleEl) titleEl.textContent = t('auth.welcomeTitle', { name: cleanName });
   if (subEl) {
-    subEl.textContent = isRegister
-      ? 'IDENTITAS BARU TERDAFTAR • MEMASUKI LEVELUP...'
-      : 'STATUS PLAYER TERVERIFIKASI • MEMASUKI LEVELUP...';
+    subEl.textContent = isRegister ? t('auth.welcomeSubReg') : t('auth.welcomeSubLogin');
   }
 
   overlay.classList.remove('hidden', 'is-exit', 'is-active');
@@ -2899,7 +3013,7 @@ async function handleAuthSubmit(e) {
   }
 
   if (!password || password.length < 8) {
-    errorEl.textContent = 'Password minimal 8 karakter.';
+    errorEl.textContent = t('auth.passwordErr');
     errorEl.classList.remove('hidden');
     $('authPassword').focus();
     return;
@@ -2962,12 +3076,15 @@ async function initApp() {
   // 0. Kunci warna background profil random user SEKALI saat awal buka aplikasi
   getOrCreateUserAvatarBg();
 
-  // 1. Tema tersimpan di localStorage (default: dark)
+  // 1. Bahasa default otomatis mengikuti bahasa HP / pilihan tersimpan
+  initLanguage();
+
+  // 1b. Tema tersimpan di localStorage (default: dark)
   const savedTheme = localStorage.getItem(STORAGE_KEYS.theme) || 'dark';
   applyTheme(savedTheme);
 
-  // 2. Jam digital & tanggal real-time Indonesia
-  initClock($('clockDate'), $('clockTime'));
+  // 2. Jam digital & tanggal real-time sesuai bahasa & zona waktu aktif
+  initClock($('clockDate'), $('clockTime'), getCurrentTimeConfig());
 
   // 3. Lazy-init 3D Scenes agar intro video mulus tanpa berebut GPU
   if (window.__levelupIntroDone) {
@@ -2998,6 +3115,14 @@ async function initApp() {
   });
 
   // 5. Event Listeners Navigasi & Tombol Global
+  $('headerLangBtn')?.addEventListener('click', openLangModal);
+  $('closeLangModalBtn')?.addEventListener('click', () =>
+    $('langModalBackdrop')?.classList.add('hidden')
+  );
+  $('langModalBackdrop')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden');
+  });
+
   $('headerThemeBtn').addEventListener('click', openThemeModal);
   $('closeThemeModalBtn').addEventListener('click', () =>
     $('themeModalBackdrop').classList.add('hidden')
@@ -3125,20 +3250,20 @@ async function initApp() {
     barSecondary.style.width = '0%';
 
     if (statKey === 'time') {
-      titleEl.textContent = 'Rincian Total Waktu';
+      titleEl.textContent = t('stat.timeTitle');
       heroValEl.textContent = formatHoursMinutes(totalSec);
-      heroSubEl.textContent = `${totalSec.toLocaleString('id-ID')} detik latihan tervalidasi`;
-      appendStatDetailRow(rowsEl, 'STR • Fisik', formatDurationCompact(fisikSec));
-      appendStatDetailRow(rowsEl, 'INT • IQ', formatDurationCompact(iqSec));
-      appendStatDetailRow(rowsEl, 'Rata-rata / Sesi', formatDurationCompact(avgSec));
-      appendStatDetailRow(rowsEl, 'Total Sesi', `${sessions.length} Sesi`);
+      heroSubEl.textContent = t('stat.timeSub', { sec: totalSec.toLocaleString('id-ID') });
+      appendStatDetailRow(rowsEl, t('stat.rowStr'), formatDurationCompact(fisikSec));
+      appendStatDetailRow(rowsEl, t('stat.rowInt'), formatDurationCompact(iqSec));
+      appendStatDetailRow(rowsEl, t('stat.rowAvgSess'), formatDurationCompact(avgSec));
+      appendStatDetailRow(rowsEl, t('stat.rowTotalSess'), t('common.sessions', { n: sessions.length }));
     } else if (statKey === 'exp') {
       const guest = isGuestMode();
-      titleEl.textContent = 'Rincian Total EXP';
+      titleEl.textContent = t('stat.expTitle');
       heroValEl.textContent = `${totalExp.toLocaleString('id-ID')} EXP`;
       heroSubEl.textContent = guest
         ? 'Rank ? (Unknown) • LVL 0'
-        : `Rank ${rank.rank} (${rank.label}) • LV ${progress.level}`;
+        : `Rank ${rank.rank} (${translateRankLabel(rank.label)}) • LV ${progress.level}`;
       barWrap.classList.remove('hidden');
       barPrimary.style.width = guest ? '0%' : `${progress.percent.toFixed(1)}%`;
       const lg1 = document.createElement('span');
@@ -3146,41 +3271,41 @@ async function initApp() {
       const lg2 = document.createElement('span');
       lg2.textContent = guest ? '0 / 0 EXP' : `${progress.expInLevel} / ${progress.expNeeded} EXP`;
       barLegend.append(lg1, lg2);
-      appendStatDetailRow(rowsEl, 'EXP Fisik', `+${fisikExp.toLocaleString('id-ID')} EXP`);
-      appendStatDetailRow(rowsEl, 'EXP IQ', `+${iqExp.toLocaleString('id-ID')} EXP`);
+      appendStatDetailRow(rowsEl, t('stat.rowExpFisik'), `+${fisikExp.toLocaleString('id-ID')} EXP`);
+      appendStatDetailRow(rowsEl, t('stat.rowExpIq'), `+${iqExp.toLocaleString('id-ID')} EXP`);
       appendStatDetailRow(
         rowsEl,
-        guest ? 'Target Awal' : 'Kurang ke LV ' + (progress.level + 1),
-        guest ? 'Login untuk mulai LVL 1' : `${Math.max(0, progress.expNeeded - progress.expInLevel)} EXP`
+        guest ? t('stat.rowGuestTarget') : t('stat.rowNextLv', { lv: progress.level + 1 }),
+        guest ? t('stat.rowGuestTargetVal') : `${Math.max(0, progress.expNeeded - progress.expInLevel)} EXP`
       );
       appendStatDetailRow(
         rowsEl,
-        guest ? 'Status Rank' : nextTier ? `Target Rank ${nextTier.rank}` : 'Rank Tertinggi',
+        guest ? t('stat.rowGuestStatus') : nextTier ? t('stat.rowTargetRank', { rank: nextTier.rank }) : t('stat.rowMaxRank'),
         guest
-          ? 'Rank ? (Unknown)'
+          ? t('level.rankUnknown')
           : nextTier
-          ? `Kurang ${Math.max(0, nextTier.minExp - totalExp).toLocaleString('id-ID')} EXP`
-          : 'Tercapai (Legenda)'
+          ? t('stat.rowMissingExp', { exp: Math.max(0, nextTier.minExp - totalExp).toLocaleString('id-ID') })
+          : t('stat.rowMaxAchieved')
       );
     } else if (statKey === 'sessions') {
-      titleEl.textContent = 'Rincian Sesi Selesai';
-      heroValEl.textContent = `${sessions.length} Sesi`;
-      heroSubEl.textContent = `${completedCount} Tuntas • ${surrenderCount} Menyerah`;
-      appendStatDetailRow(rowsEl, 'Quest Fisik', `${fisikCount} Sesi`);
-      appendStatDetailRow(rowsEl, 'Quest IQ', `${iqCount} Sesi`);
-      appendStatDetailRow(rowsEl, 'Rata-rata EXP', `+${avgExp} EXP / sesi`);
-      appendStatDetailRow(rowsEl, 'Rata-rata Durasi', formatDurationCompact(avgSec));
+      titleEl.textContent = t('stat.sessionsTitle');
+      heroValEl.textContent = t('common.sessions', { n: sessions.length });
+      heroSubEl.textContent = t('stat.sessionsSub', { done: completedCount, surrender: surrenderCount });
+      appendStatDetailRow(rowsEl, t('stat.rowQuestFisik'), t('common.sessions', { n: fisikCount }));
+      appendStatDetailRow(rowsEl, t('stat.rowQuestIq'), t('common.sessions', { n: iqCount }));
+      appendStatDetailRow(rowsEl, t('stat.rowAvgExp'), t('stat.perSession', { exp: avgExp }));
+      appendStatDetailRow(rowsEl, t('stat.rowAvgDur'), formatDurationCompact(avgSec));
     } else {
-      titleEl.textContent = 'Rincian Rasio Fokus';
+      titleEl.textContent = t('stat.ratioTitle');
       heroValEl.textContent = `${fisikPct}% / ${iqPct}%`;
       heroSubEl.textContent =
         catTotalSec === 0
-          ? 'Belum ada sesi — mulai latihan pertamamu'
+          ? t('stat.ratioEmpty')
           : fisikPct > iqPct
-          ? 'Dominan: Latihan Fisik (STR)'
+          ? t('stat.ratioFisik')
           : iqPct > fisikPct
-          ? 'Dominan: Latihan IQ (INT)'
-          : 'Seimbang sempurna: Fisik & IQ';
+          ? t('stat.ratioIq')
+          : t('stat.ratioBalanced');
       barWrap.classList.remove('hidden');
       barPrimary.style.width = `${fisikPct}%`;
       barSecondary.style.width = `${iqPct}%`;
@@ -3308,7 +3433,7 @@ async function initApp() {
     if (!isGuestMode()) return;
     if (
       e.target.closest(
-        '#headerThemeBtn, #themeModalBackdrop, #rankPeriodFilter, #rankHeroCard, #rankGuideSheetBackdrop, .stat-card-btn, #statDetailModalBackdrop'
+        '#headerLangBtn, #langModalBackdrop, #headerThemeBtn, #themeModalBackdrop, #rankPeriodFilter, #rankHeroCard, #rankGuideSheetBackdrop, .stat-card-btn, #statDetailModalBackdrop'
       )
     ) {
       return;

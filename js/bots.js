@@ -8,6 +8,7 @@
 // ============================================================================
 
 import { AVATAR_GRADIENTS } from './state.js';
+import { getCurrentLanguage } from './i18n.js';
 
 const BOT_EPOCH_DATE = '2027-01-02'; // Tanggal awal progres harian (WIB / UTC+7)
 const BOT_START_ISO = '2027-01-02T11:00:00+07:00'; // Mulai dari 0 EXP saat ini
@@ -47,49 +48,86 @@ export const BOT_ROSTER = [
 
 const FISIK_SESSION_TEMPLATES = [
   {
-    title: 'Push-up • Paket Pemula',
     category: 'Fisik',
-    description: 'Knee Push-up 10, Incline Push-up 10 • Target: 20 Rep',
+    i18n: {
+      ID: { title: 'Push-up • Paket Pemula', description: 'Knee Push-up 10, Incline Push-up 10 • Target: 20 Rep' },
+      EN: { title: 'Push-up • Novice Pack', description: 'Knee Push-up 10, Incline Push-up 10 • Target: 20 Reps' },
+      CN: { title: '俯卧撑 • 新手套餐', description: '跪姿俯卧撑 10 次，上斜俯卧撑 10 次 • 目标：20 次' },
+      JP: { title: '腕立て • 初心者パック', description: '膝つき 10 回、インクライン 10 回 • 目標：20 回' },
+    },
   },
   {
-    title: 'Squat • Paket Pemula',
     category: 'Fisik',
-    description: 'Half Squat 15, Bodyweight Squat 10 • Target: 25 Rep',
+    i18n: {
+      ID: { title: 'Squat • Paket Pemula', description: 'Half Squat 15, Bodyweight Squat 10 • Target: 25 Rep' },
+      EN: { title: 'Squat • Novice Pack', description: 'Half Squat 15, Bodyweight Squat 10 • Target: 25 Reps' },
+      CN: { title: '深蹲 • 新手套餐', description: '半蹲 15 次，自重深蹲 10 次 • 目标：25 次' },
+      JP: { title: 'スクワット • 初心者パック', description: 'ハーフ 15 回、自重スクワット 10 回 • 目標：25 回' },
+    },
   },
   {
-    title: 'Sit-up • Paket Pemula',
     category: 'Fisik',
-    description: 'Crunch Dasar 15, Standard Sit-up 10 • Target: 25 Rep',
+    i18n: {
+      ID: { title: 'Sit-up • Paket Pemula', description: 'Crunch Dasar 15, Standard Sit-up 10 • Target: 25 Rep' },
+      EN: { title: 'Sit-up • Novice Pack', description: 'Basic Crunch 15, Standard Sit-up 10 • Target: 25 Reps' },
+      CN: { title: '仰卧起坐 • 新手套餐', description: '基础卷腹 15 次，标准仰卧起坐 10 次 • 目标：25 次' },
+      JP: { title: '腹筋 • 初心者パック', description: 'クランチ 15 回、シットアップ 10 回 • 目標：25 回' },
+    },
   },
   {
-    title: 'Lari • Paket Pemula',
     category: 'Fisik',
-    description: 'Jogging Ringan 600, Lari Santai 400 • Target: 1000 Meter',
+    i18n: {
+      ID: { title: 'Lari • Paket Pemula', description: 'Jogging Ringan 600, Lari Santai 400 • Target: 1000 Meter' },
+      EN: { title: 'Running • Novice Pack', description: 'Light Jog 600m, Easy Run 400m • Target: 1000m' },
+      CN: { title: '跑步 • 新手套餐', description: '慢跑 600 米，轻松跑 400 米 • 目标：1000 米' },
+      JP: { title: 'ラン • 初心者パック', description: 'ジョグ 600m、イージーラン 400m • 目標：1000m' },
+    },
   },
 ];
 
 const IQ_SESSION_TEMPLATES = [
   {
-    title: 'Membaca Buku',
     category: 'IQ',
-    description: 'Fokus membaca & merangkum poin penting.',
+    i18n: {
+      ID: { title: 'Membaca Buku', description: 'Fokus membaca & merangkum poin penting.' },
+      EN: { title: 'Reading Books', description: 'Focused reading & summarizing key points.' },
+      CN: { title: '阅读书籍', description: '专注阅读并整理核心要点。' },
+      JP: { title: '読書', description: '集中して読み、要点をまとめる。' },
+    },
   },
   {
-    title: 'Latihan Logika',
     category: 'IQ',
-    description: 'Menyelesaikan soal penalaran harian.',
+    i18n: {
+      ID: { title: 'Latihan Logika', description: 'Menyelesaikan soal penalaran harian.' },
+      EN: { title: 'Logic Practice', description: 'Solving daily reasoning exercises.' },
+      CN: { title: '逻辑训练', description: '完成每日推理练习题。' },
+      JP: { title: '論理トレーニング', description: '毎日の思考力問題を解く。' },
+    },
   },
   {
-    title: 'Belajar Coding',
     category: 'IQ',
-    description: 'Praktik algoritma dan struktur data.',
+    i18n: {
+      ID: { title: 'Belajar Coding', description: 'Praktik algoritma dan struktur data.' },
+      EN: { title: 'Coding Study', description: 'Practicing algorithms and data structures.' },
+      CN: { title: '编程学习', description: '练习算法与数据结构。' },
+      JP: { title: 'プログラミング学習', description: 'アルゴリズムとデータ構造の実践。' },
+    },
   },
   {
-    title: 'Riset Materi',
     category: 'IQ',
-    description: 'Mencatat insight baru dari artikel teknis.',
+    i18n: {
+      ID: { title: 'Riset Materi', description: 'Mencatat insight baru dari artikel teknis.' },
+      EN: { title: 'Topic Research', description: 'Taking notes on new technical insights.' },
+      CN: { title: '专题研究', description: '记录技术文章中的新洞察。' },
+      JP: { title: 'リサーチ', description: '技術記事から新しい知見を整理。' },
+    },
   },
 ];
+
+function resolveBotSessionText(tpl) {
+  const lang = getCurrentLanguage();
+  return tpl.i18n[lang] || tpl.i18n.ID;
+}
 
 /** Hash FNV-1a 32-bit stabil untuk seed PRNG deterministik */
 function hashSeed(str) {
@@ -147,12 +185,13 @@ function generateBotDaySessions(bot, dateStr) {
   const hour1 = randInt(rng, 5, 11);
   const min1 = randInt(rng, 0, 59);
 
+  const txt1 = resolveBotSessionText(tpl1);
   sessions.push({
     id: `${bot.id}-${dateStr}-1`,
     user_id: bot.id,
-    title: tpl1.title,
+    title: txt1.title,
     category: tpl1.category,
-    description: tpl1.description,
+    description: txt1.description,
     exp_earned: exp1,
     duration_seconds: Math.max(12, Math.round(exp1 * 6)),
     completed_at: makeWibIso(dateStr, hour1, min1),
@@ -168,13 +207,14 @@ function generateBotDaySessions(bot, dateStr) {
     const tpl2 = tplList2[Math.floor(rng() * tplList2.length)];
     const hour2 = randInt(rng, 16, 21);
     const min2 = randInt(rng, 0, 59);
+    const txt2 = resolveBotSessionText(tpl2);
 
     sessions.push({
       id: `${bot.id}-${dateStr}-2`,
       user_id: bot.id,
-      title: tpl2.title,
+      title: txt2.title,
       category: tpl2.category,
-      description: tpl2.description,
+      description: txt2.description,
       exp_earned: exp2,
       duration_seconds: Math.max(12, Math.round(exp2 * 6)),
       completed_at: makeWibIso(dateStr, hour2, min2),

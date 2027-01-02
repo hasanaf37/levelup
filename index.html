@@ -189,7 +189,7 @@
         <div class="auth-logo-banner-wrap">
           <img src="./assets/logo.png" alt="LevelUP" class="auth-logo-banner">
         </div>
-        <p class="auth-subtitle">Saatnya Ubah Latihan Fisik &amp; Asah IQ Jadi EXP, Naik Level, dan Raih Rank Nyata! 🔥💪</p>
+        <p class="auth-subtitle" data-i18n="auth.subtitle">Saatnya Ubah Latihan Fisik &amp; Asah IQ Jadi EXP, Naik Level, dan Raih Rank Nyata! 🔥💪</p>
       </div>
 
       <div class="sl-hud-divider" aria-hidden="true"><span></span></div>
@@ -199,25 +199,25 @@
       </div>
 
       <div class="auth-tabs" role="tablist">
-        <button type="button" class="auth-tab-btn active" data-auth-mode="login" role="tab" aria-selected="true">Masuk</button>
-        <button type="button" class="auth-tab-btn" data-auth-mode="register" role="tab" aria-selected="false">Daftar</button>
+        <button type="button" class="auth-tab-btn active" data-auth-mode="login" role="tab" aria-selected="true" data-i18n="auth.loginTab">Masuk</button>
+        <button type="button" class="auth-tab-btn" data-auth-mode="register" role="tab" aria-selected="false" data-i18n="auth.registerTab">Daftar</button>
       </div>
 
       <form id="authForm" class="form-stack" novalidate>
         <div id="authNameGroup" class="form-group hidden">
-          <label for="authFullName" class="form-label">Nama Lengkap</label>
-          <input id="authFullName" type="text" class="form-input" placeholder="Contoh: Raka Pratama" maxlength="40" autocomplete="name">
+          <label for="authFullName" class="form-label" data-i18n="auth.fullName">Nama Lengkap</label>
+          <input id="authFullName" type="text" class="form-input" placeholder="Contoh: Raka Pratama" data-i18n-placeholder="auth.fullNamePh" maxlength="40" autocomplete="name">
         </div>
 
         <div class="form-group">
-          <label for="authUsername" class="form-label">Username</label>
-          <input id="authUsername" type="text" class="form-input" placeholder="Masukkan username" minlength="3" maxlength="24" required autocomplete="username" autocapitalize="none" spellcheck="false">
+          <label for="authUsername" class="form-label" data-i18n="auth.username">Username</label>
+          <input id="authUsername" type="text" class="form-input" placeholder="Masukkan username" data-i18n-placeholder="auth.usernamePhLogin" minlength="3" maxlength="24" required autocomplete="username" autocapitalize="none" spellcheck="false">
         </div>
 
         <div class="form-group">
-          <label for="authPassword" class="form-label">Password</label>
+          <label for="authPassword" class="form-label" data-i18n="auth.password">Password</label>
           <div class="password-input-wrap">
-            <input id="authPassword" type="password" class="form-input" placeholder="Minimal 8 karakter" minlength="8" required autocomplete="current-password">
+            <input id="authPassword" type="password" class="form-input" placeholder="Minimal 8 karakter" data-i18n-placeholder="auth.passwordPh" minlength="8" required autocomplete="current-password">
             <button type="button" id="toggleAuthPasswordBtn" class="password-toggle-btn" aria-label="Tampilkan password" aria-pressed="false">
               <i data-lucide="eye"></i>
             </button>
@@ -225,8 +225,8 @@
         </div>
 
         <div id="authAgeGroup" class="form-group hidden">
-          <label for="authAge" class="form-label">Umur</label>
-          <input id="authAge" type="number" class="form-input" placeholder="Contoh: 22" min="5" max="100" inputmode="numeric">
+          <label for="authAge" class="form-label" data-i18n="auth.age">Umur</label>
+          <input id="authAge" type="number" class="form-input" placeholder="Contoh: 22" data-i18n-placeholder="auth.agePh" min="5" max="100" inputmode="numeric">
         </div>
 
         <p id="authError" class="form-error hidden" role="alert"></p>
@@ -237,7 +237,7 @@
         </button>
       </form>
 
-      <div class="sl-system-footer" aria-hidden="true">SYSTEM READY • PLAYER AUTHENTICATION</div>
+      <div class="sl-system-footer" aria-hidden="true" data-i18n="auth.footer">SYSTEM READY • PLAYER AUTHENTICATION</div>
     </div>
   </section>
 
@@ -259,9 +259,14 @@
         </div>
       </div>
 
-      <button type="button" id="headerThemeBtn" class="icon-btn" aria-label="Pilih tema warna" title="Pilih Tema Warna">
-        <i id="headerThemeIcon" data-lucide="palette"></i>
-      </button>
+      <div class="header-actions">
+        <button type="button" id="headerLangBtn" class="icon-btn lang-btn" aria-label="Pilih bahasa" title="Pilih Bahasa">
+          <span id="headerLangCode" class="lang-code-text">ID</span>
+        </button>
+        <button type="button" id="headerThemeBtn" class="icon-btn" aria-label="Pilih tema warna" title="Pilih Tema Warna">
+          <i id="headerThemeIcon" data-lucide="palette"></i>
+        </button>
+      </div>
     </header>
 
     <!-- Main Content Views -->
@@ -270,13 +275,13 @@
       <section id="tab-rank" class="tab-view" aria-label="Leaderboard Rank Global">
         <div class="section-heading rank-section-heading">
           <div class="rank-heading-text">
-            <h2 class="section-title"><i data-lucide="trophy"></i> Papan Peringkat</h2>
+            <h2 class="section-title"><i data-lucide="trophy"></i> <span data-i18n="rank.title">Papan Peringkat</span></h2>
             <p id="rankPeriodSubtitle" class="section-subtitle">Top Bulan Ini • Reset otomatis tiap awal bulan</p>
           </div>
           <div id="rankPeriodFilter" class="rank-period-filter" role="tablist" aria-label="Filter periode papan peringkat">
-            <button type="button" class="rank-period-btn" data-period="day" role="tab" aria-selected="false">Hari</button>
-            <button type="button" class="rank-period-btn active" data-period="month" role="tab" aria-selected="true">Bulan</button>
-            <button type="button" class="rank-period-btn" data-period="year" role="tab" aria-selected="false">Tahun</button>
+            <button type="button" class="rank-period-btn" data-period="day" role="tab" aria-selected="false" data-i18n="rank.filterDay">Hari</button>
+            <button type="button" class="rank-period-btn active" data-period="month" role="tab" aria-selected="true" data-i18n="rank.filterMonth">Bulan</button>
+            <button type="button" class="rank-period-btn" data-period="year" role="tab" aria-selected="false" data-i18n="rank.filterYear">Tahun</button>
           </div>
         </div>
 
@@ -292,7 +297,7 @@
 
         <div id="leaderboardEmpty" class="card empty-state hidden">
           <div class="empty-state-icon"><i data-lucide="users"></i></div>
-          <h3 class="empty-state-title">Belum Ada Data Player</h3>
+          <h3 class="empty-state-title" data-i18n="rank.emptyTitle">Belum Ada Data Player</h3>
           <p class="empty-state-desc">Mulai latihan pertamamu untuk tampil di puncak papan peringkat.</p>
         </div>
       </section>
@@ -301,8 +306,8 @@
       <section id="tab-progress" class="tab-view" aria-label="Progress Timer Latihan">
         <div class="section-heading">
           <div>
-            <h2 class="section-title"><i data-lucide="timer"></i> Progress Latihan</h2>
-            <p class="section-subtitle">Konversi waktu nyata menjadi EXP (1 menit = 10 EXP)</p>
+            <h2 class="section-title"><i data-lucide="timer"></i> <span data-i18n="progress.title">Progress Latihan</span></h2>
+            <p class="section-subtitle" data-i18n="progress.subtitle">Konversi waktu nyata menjadi EXP (1 menit = 10 EXP)</p>
           </div>
         </div>
 
@@ -312,7 +317,7 @@
             <span id="progressListCount" class="badge badge-rank">0 latihan siap</span>
             <button type="button" id="progressAddNewBtn" class="btn btn-secondary btn-compact">
               <i data-lucide="plus"></i>
-              <span>Buat Baru</span>
+              <span data-i18n="progress.addNew">Buat Baru</span>
             </button>
           </div>
           <div id="progressWorkoutList" class="progress-workout-list" aria-label="Daftar latihan siap dimulai"></div>
@@ -321,11 +326,11 @@
         <!-- Empty State if no workout selected -->
         <div id="progressEmpty" class="card empty-state hidden">
           <div class="empty-state-icon"><i data-lucide="dumbbell"></i></div>
-          <h3 class="empty-state-title">Belum Ada Latihan Siap Dijalankan</h3>
+          <h3 class="empty-state-title" data-i18n="progress.emptyTitle">Belum Ada Latihan Siap Dijalankan</h3>
           <p class="empty-state-desc">Buat aktivitas Fisik atau IQ terlebih dahulu di tab Latihan untuk mulai mengumpulkan EXP.</p>
           <button type="button" id="progressGoLatihanBtn" class="btn btn-primary">
             <i data-lucide="plus"></i>
-            <span>Buat Latihan Baru</span>
+            <span data-i18n="progress.addNew">Buat Latihan Baru</span>
           </button>
         </div>
 
@@ -431,12 +436,12 @@
         <!-- History Latihan (Dipindah dari Tab Latihan ke bawah Tab Progress) -->
         <div class="card history-card-secondary form-stack">
           <div class="section-heading">
-            <h3 class="section-title"><i data-lucide="history"></i> History Latihan</h3>
+            <h3 class="section-title"><i data-lucide="history"></i> <span data-i18n="progress.historyTitle">History Latihan</span></h3>
             <span id="historySessionCount" class="badge badge-rank">0 sesi</span>
           </div>
 
           <div id="workoutHistoryList" class="history-list" aria-label="Riwayat latihan"></div>
-          <p id="workoutHistoryEmpty" class="section-subtitle">Belum ada riwayat latihan. Selesaikan latihan di tab Progress untuk melihat history.</p>
+          <p id="workoutHistoryEmpty" class="section-subtitle" data-i18n="progress.historyEmpty">Belum ada riwayat latihan. Selesaikan latihan di tab Progress untuk melihat history.</p>
         </div>
       </section>
 
@@ -495,48 +500,48 @@
         <div class="stats-grid">
           <button type="button" class="stat-card stat-card-btn" data-stat-key="time" aria-label="Lihat rincian Total Waktu">
             <div class="stat-icon-row">
-              <span class="stat-label">Total Waktu</span>
+              <span class="stat-label" data-i18n="level.statTime">Total Waktu</span>
               <span class="stat-icon"><i data-lucide="clock"></i></span>
             </div>
             <span id="statTotalTime" class="stat-value">0j 0m</span>
             <span class="stat-note-row">
-              <span class="stat-note">Durasi latihan tervalidasi</span>
+              <span class="stat-note" data-i18n="level.statDetailHint">Tap card untuk detail</span>
               <i data-lucide="chevron-right"></i>
             </span>
           </button>
 
           <button type="button" class="stat-card stat-card-btn" data-stat-key="exp" aria-label="Lihat rincian Total EXP">
             <div class="stat-icon-row">
-              <span class="stat-label">Total EXP</span>
+              <span class="stat-label" data-i18n="level.statExp">Total EXP</span>
               <span class="stat-icon amber"><i data-lucide="zap"></i></span>
             </div>
             <span id="statTotalExp" class="stat-value">0</span>
             <span class="stat-note-row">
-              <span class="stat-note">1 menit = 10 EXP</span>
+              <span class="stat-note">1 min = 10 EXP</span>
               <i data-lucide="chevron-right"></i>
             </span>
           </button>
 
           <button type="button" class="stat-card stat-card-btn" data-stat-key="sessions" aria-label="Lihat rincian Sesi Selesai">
             <div class="stat-icon-row">
-              <span class="stat-label">Sesi Selesai</span>
+              <span class="stat-label" data-i18n="level.statSessions">Sesi Selesai</span>
               <span class="stat-icon green"><i data-lucide="check-circle"></i></span>
             </div>
             <span id="statTotalSessions" class="stat-value">0</span>
             <span class="stat-note-row">
-              <span class="stat-note">Total aktivitas tercatat</span>
+              <span class="stat-note" data-i18n="level.statDetailHint">Tap card untuk detail</span>
               <i data-lucide="chevron-right"></i>
             </span>
           </button>
 
           <button type="button" class="stat-card stat-card-btn" data-stat-key="ratio" aria-label="Lihat rincian Rasio Fokus Fisik vs IQ">
             <div class="stat-icon-row">
-              <span class="stat-label">Rasio Fokus</span>
+              <span class="stat-label" data-i18n="level.statRatio">Rasio Fokus</span>
               <span class="stat-icon indigo"><i data-lucide="scale"></i></span>
             </div>
             <span id="statFocusRatio" class="stat-value">0% / 0%</span>
             <span class="stat-note-row">
-              <span class="stat-note">Fisik vs IQ</span>
+              <span class="stat-note"><span data-i18n="cat.fisik">Fisik</span> vs <span data-i18n="cat.iq">IQ</span></span>
               <i data-lucide="chevron-right"></i>
             </span>
           </button>
@@ -546,15 +551,15 @@
         <div class="card chart-card">
           <div class="section-heading">
             <div>
-              <h3 class="section-title"><i data-lucide="bar-chart-3"></i> Tren 7 Hari Terakhir</h3>
-              <p class="section-subtitle">Perolehan EXP harian dari sesi selesai</p>
+              <h3 class="section-title"><i data-lucide="bar-chart-3"></i> <span data-i18n="level.chartTrendTitle">Tren EXP 7 Hari Terakhir</span></h3>
+              <p class="section-subtitle" data-i18n="level.chartTrendSub">1 Menit latihan nyata = 10 EXP</p>
             </div>
           </div>
           <div class="chart-wrap">
             <canvas id="trendChart"></canvas>
             <div id="trendChartEmpty" class="chart-empty hidden">
               <i data-lucide="activity"></i>
-              <span>Belum ada data 7 hari terakhir. Selesaikan sesi latihan untuk melihat grafik!</span>
+              <span data-i18n="level.chartTrendEmpty">Belum ada sesi latihan dalam 7 hari terakhir</span>
             </div>
           </div>
         </div>
@@ -563,20 +568,20 @@
         <div class="card chart-card">
           <div class="section-heading">
             <div>
-              <h3 class="section-title"><i data-lucide="pie-chart"></i> Fokus Fisik vs IQ</h3>
-              <p class="section-subtitle">Persentase durasi latihan per kategori</p>
+              <h3 class="section-title"><i data-lucide="pie-chart"></i> <span data-i18n="level.chartRatioTitle">Perbandingan Fokus</span></h3>
+              <p class="section-subtitle" data-i18n="level.chartRatioSub">Persentase waktu Fisik vs IQ</p>
             </div>
           </div>
           <div class="chart-wrap chart-wrap-doughnut">
             <canvas id="ratioChart"></canvas>
             <div id="ratioChartEmpty" class="chart-empty hidden">
               <i data-lucide="pie-chart"></i>
-              <span>Perbandingan Fisik &amp; IQ akan muncul setelah sesi pertamamu selesai.</span>
+              <span data-i18n="level.chartRatioEmpty">Belum ada data perbandingan</span>
             </div>
           </div>
           <div class="ratio-legend">
-            <span><span class="ratio-dot" style="background: var(--color-fisik);"></span>Fisik: <strong id="legendFisikPct">0%</strong></span>
-            <span><span class="ratio-dot" style="background: var(--color-iq);"></span>IQ: <strong id="legendIqPct">0%</strong></span>
+            <span><span class="ratio-dot" style="background: var(--color-fisik);"></span><span data-i18n="cat.fisik">Fisik</span>: <strong id="legendFisikPct">0%</strong></span>
+            <span><span class="ratio-dot" style="background: var(--color-iq);"></span><span data-i18n="cat.iq">IQ</span>: <strong id="legendIqPct">0%</strong></span>
           </div>
         </div>
       </section>
@@ -585,8 +590,8 @@
       <section id="tab-latihan" class="tab-view" aria-label="Buat Latihan Baru">
         <div class="section-heading">
           <div>
-            <h2 class="section-title section-title-hero"><i data-lucide="zap"></i> Pilih Kategori Latihan</h2>
-            <p class="section-subtitle">Pilih kartu Fisik atau IQ untuk memulai latihan</p>
+            <h2 class="section-title section-title-hero"><i data-lucide="zap"></i> <span data-i18n="latihan.title">Pilih Kategori Latihan</span></h2>
+            <p class="section-subtitle" data-i18n="latihan.subtitle">Pilih kartu Fisik atau IQ untuk memulai latihan</p>
           </div>
         </div>
 
@@ -843,18 +848,18 @@
 
           <div class="sl-panel-header">
             <i data-lucide="id-card"></i>
-            <span>DATA IDENTITAS PLAYER</span>
+            <span data-i18n="profil.identityTitle">DATA IDENTITAS PLAYER</span>
           </div>
 
           <div class="form-group">
-            <label for="profileNameInput" class="form-label sl-label">Nama Pengguna</label>
+            <label for="profileNameInput" class="form-label sl-label" data-i18n="profil.displayName">Nama Pengguna</label>
             <input id="profileNameInput" type="text" class="form-input sl-input" placeholder="Nama tampilan di Leaderboard" maxlength="40" required>
             <span id="profileNameError" class="form-error hidden"></span>
           </div>
 
           <div class="form-group">
             <label for="profileBirthYearInput" class="form-label sl-label">
-              <span>Tahun Lahir</span>
+              <span data-i18n="profil.birthYear">Tahun Lahir</span>
               <span class="form-hint">1920 – 2025</span>
             </label>
             <input id="profileBirthYearInput" type="number" class="form-input sl-input" placeholder="Contoh: 2004" min="1920" max="2025" inputmode="numeric">
@@ -864,7 +869,7 @@
 
           <button type="submit" id="saveProfileBtn" class="btn btn-primary btn-full sl-submit-btn">
             <i data-lucide="save"></i>
-            <span>Simpan Perubahan</span>
+            <span data-i18n="profil.saveBtn">Simpan Perubahan</span>
           </button>
         </form>
 
@@ -878,23 +883,23 @@
 
           <div class="sl-panel-header">
             <i data-lucide="settings"></i>
-            <span>PENGATURAN SISTEM</span>
+            <span data-i18n="profil.settingsTitle">PENGATURAN SISTEM</span>
           </div>
 
           <div class="setting-row sl-setting-row sl-danger-row">
             <div class="setting-info">
-              <span class="setting-title">Hapus Akun</span>
+              <span class="setting-title" data-i18n="profil.deleteBtn">Hapus Akun</span>
               <span class="setting-desc">Hapus permanen akun, profil, dan semua progres</span>
             </div>
             <button type="button" id="deleteAccountBtn" class="btn btn-danger-outline btn-compact sl-danger-action-btn" aria-label="Hapus akun permanen">
               <i data-lucide="trash-2"></i>
-              <span>Hapus</span>
+              <span data-i18n="profil.deleteBtn">Hapus</span>
             </button>
           </div>
 
           <button type="button" id="logoutBtn" class="btn btn-danger-outline btn-full sl-logout-btn">
             <i data-lucide="log-out"></i>
-            <span>Keluar (Logout)</span>
+            <span data-i18n="profil.logoutBtn">Keluar (Logout)</span>
           </button>
 
           <div class="sl-system-footer" aria-hidden="true">SYSTEM ACTIVE • PLAYER REGISTRY</div>
@@ -908,35 +913,35 @@
         <span class="nav-icon-orb">
           <i data-lucide="trophy"></i>
         </span>
-        <span>Rank</span>
+        <span data-i18n="nav.rank">Rank</span>
       </button>
 
       <button type="button" class="nav-item" data-tab="progress" aria-current="false">
         <span class="nav-icon-orb">
           <i data-lucide="timer"></i>
         </span>
-        <span>Progress</span>
+        <span data-i18n="nav.progress">Progress</span>
       </button>
 
       <button type="button" class="nav-item nav-item-center active" data-tab="level" aria-current="page">
         <span class="nav-center-orb">
           <i data-lucide="shield"></i>
         </span>
-        <span>Level</span>
+        <span data-i18n="nav.level">Level</span>
       </button>
 
       <button type="button" class="nav-item" data-tab="latihan" aria-current="false">
         <span class="nav-icon-orb">
           <i data-lucide="dumbbell"></i>
         </span>
-        <span>Latihan</span>
+        <span data-i18n="nav.latihan">Latihan</span>
       </button>
 
       <button type="button" class="nav-item" data-tab="profil" aria-current="false">
         <span class="nav-icon-orb">
           <i data-lucide="user"></i>
         </span>
-        <span>Profil</span>
+        <span data-i18n="nav.profil">Profil</span>
       </button>
     </nav>
   </div>
@@ -949,8 +954,8 @@
       <div class="sheet-handle"></div>
       <div class="sheet-header">
         <div style="min-width: 0;">
-          <h3 id="rankGuideTitle" class="section-title"><i data-lucide="shield"></i> Daftar Rank &amp; Syarat EXP</h3>
-          <p id="rankGuideUserStatus" class="section-subtitle">Saat ini: Rank F (Pemula) • LV 1 • 0 EXP</p>
+          <h3 id="rankGuideTitle" class="section-title"><i data-lucide="shield"></i> <span data-i18n="level.rankGuideTitle">Daftar Rank &amp; Syarat EXP</span></h3>
+          <p id="rankGuideUserStatus" class="section-subtitle">Saat ini: Rank ? (Unknown) • LVL 0 • 0 EXP</p>
         </div>
         <button type="button" id="closeRankGuideBtn" class="icon-btn" aria-label="Tutup daftar rank">
           <i data-lucide="x"></i>
@@ -960,16 +965,16 @@
       <!-- Stage Pratinjau 3D Medali Rank Interaktif -->
       <div id="rankGuide3dStage" class="rank-guide-3d-stage">
         <div id="rankGuideCanvasWrap" class="rank-guide-canvas-wrap" aria-label="Pratinjau 3D Medali Rank">
-          <div id="rankGuide3dFallback" class="rank-3d-fallback hidden">F</div>
-          <span class="rank-canvas-hint">Geser untuk putar 3D</span>
+          <div id="rankGuide3dFallback" class="rank-3d-fallback hidden">?</div>
+          <span class="rank-canvas-hint" data-i18n="level.dragHint">Geser untuk putar 3D</span>
         </div>
         <div class="rank-guide-stage-meta">
-          <span id="rankGuideStageTitle" class="rank-guide-stage-title">Rank F • Pemula</span>
-          <span id="rankGuideStageSub" class="rank-guide-stage-sub">LV 1–4 • Min. 0 EXP</span>
+          <span id="rankGuideStageTitle" class="rank-guide-stage-title">Rank ? • Unknown</span>
+          <span id="rankGuideStageSub" class="rank-guide-stage-sub">LVL 0 • 0 EXP</span>
         </div>
       </div>
 
-      <p class="form-hint" style="text-align: center;">Ketuk kartu Rank di bawah untuk memutar medali 3D-nya</p>
+      <p class="form-hint" style="text-align: center;" data-i18n="level.rankGuideHint">Ketuk kartu Rank di bawah untuk memutar medali 3D-nya</p>
       <div id="rankGuideList" class="rank-guide-list" aria-label="Daftar visual 3D tingkatan rank"></div>
     </div>
   </div>
@@ -993,13 +998,13 @@
         </button>
       </div>
 
-      <h4 class="form-label">Riwayat Aktivitas Latihan</h4>
+      <h4 class="form-label" data-i18n="rank.sheetHistoryTitle">Riwayat Aktivitas Latihan</h4>
       <div id="sheetLoading" class="leaderboard-list hidden">
         <div class="skeleton" style="height: 76px;"></div>
         <div class="skeleton" style="height: 76px;"></div>
       </div>
       <div id="sheetSessionList" class="sheet-session-list"></div>
-      <p id="sheetEmptyText" class="section-subtitle hidden" style="text-align: center; padding: 14px 0;">Player ini belum memiliki riwayat sesi selesai.</p>
+      <p id="sheetEmptyText" class="section-subtitle hidden" style="text-align: center; padding: 14px 0;" data-i18n="rank.sheetEmpty">Player ini belum memiliki riwayat sesi selesai.</p>
     </div>
   </div>
 
@@ -1073,20 +1078,64 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- MODAL: PILIH TEMA WARNA CAMPURAN                                      -->
+  <!-- MODAL SOLO LEVELING: PILIH TEMA WARNA CAMPURAN                        -->
   <!-- ===================================================================== -->
-  <div id="themeModalBackdrop" class="overlay-backdrop center hidden" role="dialog" aria-modal="true" aria-labelledby="themeModalTitle">
-    <div class="modal-card theme-modal-card">
-      <div class="theme-modal-header">
-        <div>
-          <h3 id="themeModalTitle" class="section-title"><i data-lucide="palette"></i> Pilih Tema Warna</h3>
-          <p class="section-subtitle">Perpaduan warna gelap &amp; terang yang nyaman di mata</p>
-        </div>
-        <button type="button" id="closeThemeModalBtn" class="icon-btn" aria-label="Tutup pilihan tema">
-          <i data-lucide="x"></i>
-        </button>
+  <div id="themeModalBackdrop" class="overlay-backdrop center sl-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="themeModalTitle">
+    <div class="sl-confirm-window sl-picker-window">
+      <div class="sl-scanlines" aria-hidden="true"></div>
+      <span class="sl-corner tl" aria-hidden="true"></span>
+      <span class="sl-corner tr" aria-hidden="true"></span>
+      <span class="sl-corner bl" aria-hidden="true"></span>
+      <span class="sl-corner br" aria-hidden="true"></span>
+
+      <button type="button" id="closeThemeModalBtn" class="auth-close-btn sl-close-btn" aria-label="Tutup pilihan tema">
+        <i data-lucide="x"></i>
+      </button>
+
+      <div class="sl-system-header">
+        <span class="sl-exclaim" aria-hidden="true">!</span>
+        <span class="sl-system-tag">SYSTEM • THEME INTERFACE</span>
       </div>
-      <div id="themeOptionsGrid" class="theme-grid" role="radiogroup" aria-label="Pilihan tema warna campuran"></div>
+
+      <h3 id="themeModalTitle" class="sl-confirm-title"><span data-i18n="theme.title">Pilih Tema Warna</span></h3>
+      <p class="sl-confirm-sub" data-i18n="theme.subtitle">Perpaduan warna gelap &amp; terang yang nyaman di mata</p>
+
+      <div class="sl-hud-divider" aria-hidden="true"><span></span></div>
+
+      <div id="themeOptionsGrid" class="theme-grid sl-theme-grid" role="radiogroup" aria-label="Pilihan tema warna campuran"></div>
+
+      <div class="sl-system-footer" aria-hidden="true">SYSTEM CONFIG • VISUAL MATRIX</div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL SOLO LEVELING: PILIH BAHASA (ID / EN / CN / JP)                 -->
+  <!-- ===================================================================== -->
+  <div id="langModalBackdrop" class="overlay-backdrop center sl-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="langModalTitle">
+    <div class="sl-confirm-window sl-picker-window">
+      <div class="sl-scanlines" aria-hidden="true"></div>
+      <span class="sl-corner tl" aria-hidden="true"></span>
+      <span class="sl-corner tr" aria-hidden="true"></span>
+      <span class="sl-corner bl" aria-hidden="true"></span>
+      <span class="sl-corner br" aria-hidden="true"></span>
+
+      <button type="button" id="closeLangModalBtn" class="auth-close-btn sl-close-btn" aria-label="Tutup pilihan bahasa">
+        <i data-lucide="x"></i>
+      </button>
+
+      <div class="sl-system-header">
+        <span class="sl-exclaim" aria-hidden="true">!</span>
+        <span class="sl-system-tag">SYSTEM • LANGUAGE PROTOCOL</span>
+      </div>
+
+      <h3 id="langModalTitle" class="sl-confirm-title"><span data-i18n="lang.title">Pilih Bahasa</span></h3>
+      <p class="sl-confirm-sub" data-i18n="lang.subtitle">Ubah bahasa antarmuka aplikasi LevelUP</p>
+
+      <div class="sl-hud-divider" aria-hidden="true"><span></span></div>
+
+      <div id="langOptionsGrid" class="lang-grid sl-lang-grid" role="radiogroup" aria-label="Pilihan bahasa aplikasi"></div>
+
+      <div class="sl-system-footer" aria-hidden="true">SYSTEM CONFIG • LOCALE MATRIX</div>
     </div>
   </div>
 
