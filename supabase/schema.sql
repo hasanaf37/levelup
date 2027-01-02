@@ -13,6 +13,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID REFERENCES auth.users(id) ON DELETE CASCADE PRIMARY KEY,
+  username TEXT UNIQUE,
   full_name TEXT NOT NULL DEFAULT 'Player Baru',
   avatar_url TEXT,
   birth_year INT CHECK (birth_year >= 1920 AND birth_year <= 2025),
@@ -45,6 +46,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 
 -- Tambahan kolom aman jika tabel profiles lama sudah ada sebelumnya
 ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS username TEXT UNIQUE,
   ADD COLUMN IF NOT EXISTS current_level INT GENERATED ALWAYS AS (
     FLOOR(SQRT(GREATEST(total_exp, 0)::DOUBLE PRECISION / 50.0))::INT + 1
   ) STORED,
@@ -171,8 +173,24 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user_completed
   ON public.workout_sessions (user_id, completed_at DESC);
 
 -- ----------------------------------------------------------------------------
--- 7. ROW LEVEL SECURITY (RLS) & POLICIES
+-- 7. HAK AKSES (GRANT) & ROW LEVEL SECURITY (RLS) POLICIES
 -- ----------------------------------------------------------------------------
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+
+GRANT SELECT ON TABLE public.profiles TO anon;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.profiles TO authenticated;
+
+GRANT SELECT ON TABLE public.rank_tiers TO anon, authenticated;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.workouts TO authenticated;
+
+GRANT SELECT ON TABLE public.workout_sessions TO anon;
+GRANT SELECT, INSERT ON TABLE public.workout_sessions TO authenticated;
+
+GRANT SELECT ON TABLE public.leaderboard_view TO anon, authenticated;
+
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rank_tiers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.workouts ENABLE ROW LEVEL SECURITY;
@@ -182,16 +200,19 @@ ALTER TABLE public.workout_sessions ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public profiles readable" ON public.profiles;
 CREATE POLICY "Public profiles readable"
   ON public.profiles FOR SELECT
+  TO anon, authenticated
   USING (true);
 
 DROP POLICY IF EXISTS "Users insert own profile" ON public.profiles;
 CREATE POLICY "Users insert own profile"
   ON public.profiles FOR INSERT
+  TO authenticated
   WITH CHECK (auth.uid() = id);
 
 DROP POLICY IF EXISTS "Users update own profile" ON public.profiles;
 CREATE POLICY "Users update own profile"
   ON public.profiles FOR UPDATE
+  TO authenticated
   USING (auth.uid() = id)
   WITH CHECK (auth.uid() = id);
 
@@ -199,12 +220,14 @@ CREATE POLICY "Users update own profile"
 DROP POLICY IF EXISTS "Rank tiers publicly readable" ON public.rank_tiers;
 CREATE POLICY "Rank tiers publicly readable"
   ON public.rank_tiers FOR SELECT
+  TO anon, authenticated
   USING (true);
 
 -- Workouts: Hanya pemilik akun yang bisa melihat, menambah, mengubah, & menghapus latihannya
 DROP POLICY IF EXISTS "Users manage own workouts" ON public.workouts;
 CREATE POLICY "Users manage own workouts"
   ON public.workouts FOR ALL
+  TO authenticated
   USING (auth.uid() = user_id)
   WITH CHECK (auth.uid() = user_id);
 
@@ -212,11 +235,13 @@ CREATE POLICY "Users manage own workouts"
 DROP POLICY IF EXISTS "Sessions readable for leaderboard details" ON public.workout_sessions;
 CREATE POLICY "Sessions readable for leaderboard details"
   ON public.workout_sessions FOR SELECT
+  TO anon, authenticated
   USING (true);
 
 DROP POLICY IF EXISTS "Users insert own sessions" ON public.workout_sessions;
 CREATE POLICY "Users insert own sessions"
   ON public.workout_sessions FOR INSERT
+  TO authenticated
   WITH CHECK (auth.uid() = user_id);
 
 -- ----------------------------------------------------------------------------
@@ -228,11 +253,22 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v_birth_year INT;
 BEGIN
-  INSERT INTO public.profiles (id, full_name, total_exp, total_duration_seconds)
+  v_birth_year := CASE
+    WHEN (NEW.raw_user_meta_data ->> 'birth_year') ~ '^\d{4}$'
+      AND (NEW.raw_user_meta_data ->> 'birth_year')::INT BETWEEN 1920 AND 2025
+    THEN (NEW.raw_user_meta_data ->> 'birth_year')::INT
+    ELSE NULL
+  END;
+
+  INSERT INTO public.profiles (id, username, full_name, birth_year, total_exp, total_duration_seconds)
   VALUES (
     NEW.id,
+    NULLIF(LOWER(TRIM(NEW.raw_user_meta_data ->> 'username')), ''),
     COALESCE(NULLIF(TRIM(NEW.raw_user_meta_data ->> 'full_name'), ''), 'Player Baru'),
+    v_birth_year,
     0,
     0
   )
@@ -282,36 +318,61 @@ ON CONFLICT (id) DO UPDATE SET
 DROP POLICY IF EXISTS "Avatar images are publicly accessible" ON storage.objects;
 CREATE POLICY "Avatar images are publicly accessible"
   ON storage.objects FOR SELECT
+  TO anon, authenticated
   USING (bucket_id = 'avatars');
 
 DROP POLICY IF EXISTS "Users can upload own avatar" ON storage.objects;
 CREATE POLICY "Users can upload own avatar"
   ON storage.objects FOR INSERT
+  TO authenticated
   WITH CHECK (
     bucket_id = 'avatars'
-    AND auth.role() = 'authenticated'
     AND (storage.foldername(name))[1] = auth.uid()::text
   );
 
 DROP POLICY IF EXISTS "Users can update own avatar" ON storage.objects;
 CREATE POLICY "Users can update own avatar"
   ON storage.objects FOR UPDATE
+  TO authenticated
   USING (
     bucket_id = 'avatars'
-    AND auth.role() = 'authenticated'
     AND (storage.foldername(name))[1] = auth.uid()::text
   )
   WITH CHECK (
     bucket_id = 'avatars'
-    AND auth.role() = 'authenticated'
     AND (storage.foldername(name))[1] = auth.uid()::text
   );
 
 DROP POLICY IF EXISTS "Users can delete own avatar" ON storage.objects;
 CREATE POLICY "Users can delete own avatar"
   ON storage.objects FOR DELETE
+  TO authenticated
   USING (
     bucket_id = 'avatars'
-    AND auth.role() = 'authenticated'
     AND (storage.foldername(name))[1] = auth.uid()::text
   );
+
+-- ----------------------------------------------------------------------------
+-- 10. KONFIRMASI & BACKFILL AKUN YANG SUDAH TERDAFTAR + RELOAD SCHEMA CACHE
+-- ----------------------------------------------------------------------------
+UPDATE auth.users
+SET email_confirmed_at = NOW()
+WHERE email_confirmed_at IS NULL;
+
+INSERT INTO public.profiles (id, username, full_name, birth_year, total_exp, total_duration_seconds)
+SELECT
+  u.id,
+  NULLIF(LOWER(TRIM(u.raw_user_meta_data ->> 'username')), ''),
+  COALESCE(NULLIF(TRIM(u.raw_user_meta_data ->> 'full_name'), ''), 'Player Baru'),
+  CASE
+    WHEN (u.raw_user_meta_data ->> 'birth_year') ~ '^\d{4}$'
+      AND (u.raw_user_meta_data ->> 'birth_year')::INT BETWEEN 1920 AND 2025
+    THEN (u.raw_user_meta_data ->> 'birth_year')::INT
+    ELSE NULL
+  END,
+  0,
+  0
+FROM auth.users u
+ON CONFLICT (id) DO NOTHING;
+
+NOTIFY pgrst, 'reload schema';

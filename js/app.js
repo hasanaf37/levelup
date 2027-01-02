@@ -40,11 +40,11 @@ import { WorkoutTimer } from './timer.js';
 import {
   isFirstTimeUser,
   ensureSupabaseProfile,
-  signInWithEmail,
-  signUpWithEmail,
+  validateUsername,
+  signInWithUsername,
+  signUpWithUsername,
   getActiveSupabaseSession,
   signOutUser,
-  startDemoMode,
 } from './auth.js';
 
 // ---------- Helper DOM & Icons ----------
@@ -128,6 +128,7 @@ let authMode = 'login';
 let activeLatihanMode = null; // null | 'Fisik' | 'IQ'
 let selectedFisikOption = 'Push-up';
 let selectedFisikTemplateId = 'pemula';
+let isFisikRankListOpen = false;
 let progressViewMode = 'list'; // 'list' | 'timer'
 let repBonusToastShown = false;
 let previewMoveIndex = 0;
@@ -154,6 +155,27 @@ function getSelectedFisikTemplate(exercise = getSelectedFisikExercise()) {
   );
 }
 
+function setFisikRankListOpen(open) {
+  isFisikRankListOpen = Boolean(open);
+  const accordion = $('fisikRankAccordion');
+  const toggleBtn = $('fisikRankToggleBtn');
+  const drawer = $('fisikTemplatesWrap');
+
+  accordion?.classList.toggle('open', isFisikRankListOpen);
+  toggleBtn?.setAttribute('aria-expanded', String(isFisikRankListOpen));
+  drawer?.setAttribute('aria-hidden', String(!isFisikRankListOpen));
+
+  if (isFisikRankListOpen) {
+    // Re-trigger staggered cascade animation cleanly each time user opens the list
+    const cards = drawer?.querySelectorAll('.template-card') || [];
+    cards.forEach((card) => {
+      card.style.animation = 'none';
+      void card.offsetWidth;
+      card.style.animation = '';
+    });
+  }
+}
+
 function setLatihanMode(mode) {
   activeLatihanMode = mode === 'Fisik' || mode === 'IQ' ? mode : null;
   const fisikCard = $('chooseFisikCard');
@@ -169,6 +191,7 @@ function setLatihanMode(mode) {
   $('iqForm')?.classList.toggle('hidden', activeLatihanMode !== 'IQ');
 
   if (activeLatihanMode === 'Fisik') {
+    setFisikRankListOpen(false);
     renderFisikTemplates({ resetTier: false });
   }
 }
@@ -221,17 +244,23 @@ function renderFisikTemplates({ resetTier = false } = {}) {
       exercise.templates[0].id;
   }
 
-  $('fisikTemplatesLabel').textContent = `2. Pilih Template ${exercise.label}`;
+  $('fisikTemplatesLabel').textContent = `2. Pilih Rank ${exercise.label}`;
+  const activeTpl = getSelectedFisikTemplate(exercise);
+  const rankPillEl = $('fisikSelectedRankPill');
+  if (rankPillEl && activeTpl) {
+    rankPillEl.textContent = `Terpilih: ${activeTpl.tier} (${activeTpl.rankTag})`;
+  }
 
   const grid = $('fisikTemplatesGrid');
   grid.textContent = '';
-  for (const tpl of exercise.templates) {
+  exercise.templates.forEach((tpl, idx) => {
     const unlocked = isFisikTemplateUnlocked(tpl, userLevel);
     const isSelected = unlocked && tpl.id === selectedFisikTemplateId;
 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `template-card${isSelected ? ' selected' : ''}${unlocked ? '' : ' locked'}`;
+    btn.style.setProperty('--stagger-index', String(idx));
     btn.setAttribute('role', 'radio');
     btn.setAttribute('aria-checked', String(isSelected));
     btn.setAttribute('aria-disabled', String(!unlocked));
@@ -294,9 +323,10 @@ function renderFisikTemplates({ resetTier = false } = {}) {
       }
       selectedFisikTemplateId = tpl.id;
       renderFisikTemplates({ resetTier: false });
+      setFisikRankListOpen(false);
     });
     grid.appendChild(btn);
-  }
+  });
 
   refreshIcons();
   updateFisikExpPreview();
@@ -385,6 +415,13 @@ function openThemeModal() {
 function switchTab(tabName) {
   const validTabs = ['rank', 'progress', 'level', 'latihan', 'profil'];
   const target = validTabs.includes(tabName) ? tabName : 'level';
+
+  // Khusus tab Profil: wajib login terlebih dahulu
+  if (target === 'profil' && isGuestMode()) {
+    openAuthModal('login');
+    return;
+  }
+
   store.activeTab = target;
 
   document.querySelectorAll('.tab-view').forEach((section) => {
@@ -426,11 +463,21 @@ function switchTab(tabName) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// ---------- Fetch Data (Supabase / Demo) ----------
+// ---------- Fetch Data (Supabase / Demo / Guest) ----------
+function isGuestMode() {
+  return store.mode === 'guest' || !store.user;
+}
+
 async function hydrateUserData() {
   if (store.mode === 'demo') {
     renderAllTabs();
     await loadLeaderboard();
+    return;
+  }
+
+  if (isGuestMode()) {
+    renderAllTabs();
+    await loadLeaderboard({ silent: true });
     return;
   }
 
@@ -1709,7 +1756,7 @@ function openCelebrationModal({
 }
 
 // ---------- Render Tab 1: RANK (LEADERBOARD) ----------
-async function loadLeaderboard() {
+async function loadLeaderboard({ silent = false } = {}) {
   const skeleton = $('leaderboardSkeleton');
   const podiumEl = $('podiumGrid');
   const listEl = $('leaderboardList');
@@ -1727,7 +1774,7 @@ async function loadLeaderboard() {
       rows = combined.sort(
         (a, b) => Number(b.total_duration_seconds || 0) - Number(a.total_duration_seconds || 0)
       );
-    } else {
+    } else if (supabase && isSupabaseConfigured()) {
       const { data, error } = await supabase
         .from('profiles')
         .select('id, full_name, avatar_url, birth_year, total_exp, total_duration_seconds')
@@ -1740,7 +1787,9 @@ async function loadLeaderboard() {
     store.leaderboard = rows;
     renderLeaderboard(rows);
   } catch (err) {
-    showToast(err.message || 'Gagal memuat papan peringkat.', 'error');
+    if (!silent && !isGuestMode()) {
+      showToast(err.message || 'Gagal memuat papan peringkat.', 'error');
+    }
     emptyEl.classList.remove('hidden');
   } finally {
     skeleton.classList.add('hidden');
@@ -1994,7 +2043,8 @@ function updateAgeCalculation() {
 }
 
 function renderProfilTab() {
-  const profile = store.profile || { full_name: 'Player Baru', total_exp: 0 };
+  const guest = isGuestMode();
+  const profile = store.profile || { full_name: 'Tamu LevelUP', total_exp: 0 };
   const lv = getLevelProgress(profile.total_exp).level;
   const r = getRankInfo(lv);
 
@@ -2003,14 +2053,34 @@ function renderProfilTab() {
     profile.full_name,
     pendingAvatarDataUrl || profile.avatar_url
   );
-  $('profileDisplayName').textContent = profile.full_name || 'Player Baru';
-  $('profileEmail').textContent =
-    store.mode === 'demo' ? 'Mode Demo Lokal (data tersimpan di perangkat)' : store.user?.email || '';
+  $('profileDisplayName').textContent = guest ? 'Tamu LevelUP' : profile.full_name || 'Player Baru';
+  $('profileEmail').textContent = guest
+    ? 'Belum masuk • Ketuk tombol untuk Masuk / Daftar'
+    : store.mode === 'demo'
+    ? 'Mode Demo Lokal (data tersimpan di perangkat)'
+    : store.user?.email || '';
   $('profileRankBadge').textContent = `Rank ${r.rank} • ${r.label} • LV ${lv}`;
 
-  $('profileNameInput').value = profile.full_name || '';
-  $('profileBirthYearInput').value = profile.birth_year ? String(profile.birth_year) : '';
+  $('profileNameInput').value = guest ? '' : profile.full_name || '';
+  $('profileBirthYearInput').value = !guest && profile.birth_year ? String(profile.birth_year) : '';
   updateAgeCalculation();
+
+  const logoutBtn = $('logoutBtn');
+  if (logoutBtn) {
+    const labelText = guest ? 'Masuk / Daftar Akun' : 'Keluar';
+    const iconName = guest ? 'log-in' : 'log-out';
+    if (logoutBtn.dataset.guest !== String(guest)) {
+      logoutBtn.dataset.guest = String(guest);
+      logoutBtn.className = guest ? 'btn btn-primary btn-full' : 'btn btn-danger-outline btn-full';
+      logoutBtn.textContent = '';
+      const ic = document.createElement('i');
+      ic.setAttribute('data-lucide', iconName);
+      const sp = document.createElement('span');
+      sp.textContent = labelText;
+      logoutBtn.append(ic, sp);
+      refreshIcons();
+    }
+  }
 }
 
 function handleAvatarFileChange(e) {
@@ -2134,6 +2204,11 @@ function setAuthMode(mode) {
     btn.setAttribute('aria-selected', String(active));
   });
   $('authNameGroup').classList.toggle('hidden', authMode !== 'register');
+  $('authAgeGroup')?.classList.toggle('hidden', authMode !== 'register');
+  $('authUsername').setAttribute(
+    'placeholder',
+    authMode === 'register' ? 'Contoh: raka_pratama (tanpa spasi)' : 'Masukkan username'
+  );
   $('authError').classList.add('hidden');
   $('authSubmitBtn').querySelector('span').textContent =
     authMode === 'register' ? 'Buat Akun Baru' : 'Masuk ke LevelUP';
@@ -2143,21 +2218,51 @@ function setAuthMode(mode) {
   );
 }
 
-function showAuthScreen() {
-  rankScene?.stop();
-  ringScene?.stop();
-  exerciseAnimator?.stop();
-  timer?.pause();
-  $('appShell').classList.add('hidden');
+function openAuthModal(mode = 'login') {
+  setAuthMode(mode);
   $('authScreen').classList.remove('hidden');
   $('authConfigNotice').classList.toggle('hidden', isSupabaseConfigured());
   refreshIcons();
+  setTimeout(() => {
+    const focusEl = mode === 'register' ? $('authFullName') : $('authUsername');
+    focusEl?.focus({ preventScroll: true });
+  }, 50);
+}
+
+function closeAuthModal() {
+  $('authScreen').classList.add('hidden');
+  $('authError')?.classList.add('hidden');
+}
+
+async function enterGuestMode() {
+  timer?.pause();
+  timer?.reset();
+  store.mode = 'guest';
+  store.user = null;
+  store.profile = {
+    id: null,
+    full_name: 'Tamu LevelUP',
+    avatar_url: null,
+    birth_year: null,
+    total_exp: 0,
+    total_duration_seconds: 0,
+  };
+  store.workouts = [];
+  store.sessions = [];
+  store.selectedWorkoutId = null;
+
+  closeAuthModal();
+  $('appShell').classList.remove('hidden');
+  $('modeBadge')?.classList.add('hidden');
+  refreshIcons();
+  await hydrateUserData();
+  switchTab('level');
 }
 
 async function enterAppShell() {
-  $('authScreen').classList.add('hidden');
+  closeAuthModal();
   $('appShell').classList.remove('hidden');
-  $('modeBadge').classList.toggle('hidden', store.mode !== 'demo');
+  $('modeBadge')?.classList.toggle('hidden', store.mode !== 'demo');
   refreshIcons();
   await hydrateUserData();
   switchTab('level');
@@ -2167,39 +2272,71 @@ async function handleAuthSubmit(e) {
   e.preventDefault();
   const errorEl = $('authError');
   const submitBtn = $('authSubmitBtn');
-  const email = $('authEmail').value.trim();
-  const password = $('authPassword').value;
   const fullName = $('authFullName').value.trim();
+  const rawUsername = $('authUsername').value.trim();
+  const password = $('authPassword').value;
+  const ageRaw = $('authAge')?.value.trim() || '';
 
-  if (!email || !password) {
-    errorEl.textContent = 'Email dan password wajib diisi.';
+  if (authMode === 'register' && fullName.length < 2) {
+    errorEl.textContent = 'Nama lengkap wajib diisi (minimal 2 karakter).';
     errorEl.classList.remove('hidden');
+    $('authFullName').focus();
     return;
   }
-  if (password.length < 6) {
+
+  const userCheck = validateUsername(rawUsername);
+  if (!userCheck.valid) {
+    errorEl.textContent = userCheck.error;
+    errorEl.classList.remove('hidden');
+    $('authUsername').focus();
+    return;
+  }
+
+  if (!password || password.length < 6) {
     errorEl.textContent = 'Password minimal 6 karakter.';
     errorEl.classList.remove('hidden');
+    $('authPassword').focus();
     return;
   }
+
+  let parsedAge = null;
+  if (authMode === 'register') {
+    parsedAge = Math.floor(Number(ageRaw));
+    if (!ageRaw || !Number.isFinite(parsedAge) || parsedAge < 5 || parsedAge > 100) {
+      errorEl.textContent = 'Masukkan umur yang valid (5 – 100 tahun).';
+      errorEl.classList.remove('hidden');
+      $('authAge')?.focus();
+      return;
+    }
+  }
+
   errorEl.classList.add('hidden');
   submitBtn.disabled = true;
 
   try {
     if (authMode === 'register') {
-      const result = await signUpWithEmail(fullName || 'Player Baru', email, password);
+      const result = await signUpWithUsername({
+        fullName,
+        username: userCheck.username,
+        password,
+        age: parsedAge,
+      });
       if (!result.session) {
-        showToast('Registrasi berhasil! Cek email Anda untuk verifikasi sebelum login.', 'success');
+        showToast(
+          'Akun dibuat! Matikan "Confirm email" di Supabase (Auth → Providers → Email) agar bisa langsung login dengan username.',
+          'warning'
+        );
         setAuthMode('login');
         return;
       }
       showToast('Akun berhasil dibuat! Selamat datang di LevelUP.', 'success');
     } else {
-      await signInWithEmail(email, password);
+      await signInWithUsername(userCheck.username, password);
       showToast('Berhasil masuk!', 'success');
     }
     await enterAppShell();
   } catch (err) {
-    errorEl.textContent = err.message || 'Autentikasi gagal. Periksa email dan password Anda.';
+    errorEl.textContent = err.message || 'Autentikasi gagal. Periksa username dan password Anda.';
     errorEl.classList.remove('hidden');
   } finally {
     submitBtn.disabled = false;
@@ -2288,8 +2425,13 @@ async function initApp() {
         c.setAttribute('aria-checked', String(active));
       });
       $('fisikOptionError')?.classList.add('hidden');
+      setFisikRankListOpen(false);
       renderFisikTemplates({ resetTier: false });
     });
+  });
+
+  $('fisikRankToggleBtn').addEventListener('click', () => {
+    setFisikRankListOpen(!isFisikRankListOpen);
   });
 
   setLatihanMode(null);
@@ -2324,24 +2466,67 @@ async function initApp() {
   $('profileBirthYearInput').addEventListener('input', updateAgeCalculation);
   $('profileForm').addEventListener('submit', handleProfileSubmit);
 
+  // Guest Auth Gate:
+  // - Ubah Tema (#headerThemeBtn, #profileThemeBtn, #themeModalBackdrop) bebas tanpa login
+  // - Bottom Nav Bar: Rank, Progress, Level, Latihan bebas; khusus Profil -> popup login
+  // - Tombol/elemen interaktif lain di luar nav bar -> popup login Solo Leveling
+  const appShellEl = $('appShell');
+  const handleGuestIntercept = (e) => {
+    if (!isGuestMode()) return;
+    if (e.target.closest('#headerThemeBtn, #profileThemeBtn, #themeModalBackdrop')) return;
+    if (e.target.closest('.bottom-nav')) {
+      const navBtn = e.target.closest('.nav-item');
+      if (navBtn && navBtn.dataset.tab === 'profil') {
+        e.preventDefault();
+        e.stopPropagation();
+        openAuthModal('login');
+      }
+      return;
+    }
+    if (e.type === 'submit') {
+      e.preventDefault();
+      e.stopPropagation();
+      openAuthModal('login');
+      return;
+    }
+    const interactive = e.target.closest(
+      'button, a, [role="button"], [role="radio"], input, textarea, select, label, .podium-card, .leader-row, .launch-card'
+    );
+    if (interactive) {
+      e.preventDefault();
+      e.stopPropagation();
+      openAuthModal('login');
+    }
+  };
+  appShellEl?.addEventListener('click', handleGuestIntercept, true);
+  appShellEl?.addEventListener('submit', handleGuestIntercept, true);
+
   $('logoutBtn').addEventListener('click', async () => {
+    if (isGuestMode()) {
+      openAuthModal('login');
+      return;
+    }
     timer?.reset();
     pendingAvatarFile = null;
     pendingAvatarDataUrl = null;
     await signOutUser();
     showToast('Anda telah keluar.', 'info');
-    showAuthScreen();
+    await enterGuestMode();
   });
 
-  // Auth Events
+  // Auth Popup Modal Events (Solo Leveling System Window)
   document.querySelectorAll('[data-auth-mode]').forEach((btn) => {
     btn.addEventListener('click', () => setAuthMode(btn.dataset.authMode));
   });
   $('authForm').addEventListener('submit', handleAuthSubmit);
-  $('demoModeBtn').addEventListener('click', async () => {
-    startDemoMode();
-    showToast('Mode Demo aktif! Data tersimpan lokal di browser.', 'info');
-    await enterAppShell();
+  $('closeAuthModalBtn').addEventListener('click', closeAuthModal);
+  $('authScreen').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeAuthModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('authScreen').classList.contains('hidden')) {
+      closeAuthModal();
+    }
   });
 
   // Modals & Bottom Sheet Close Handlers
@@ -2403,7 +2588,7 @@ async function initApp() {
   }
 
   refreshIcons();
-  showAuthScreen();
+  await enterGuestMode();
 }
 
 document.addEventListener('DOMContentLoaded', initApp);

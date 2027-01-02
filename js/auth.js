@@ -1,9 +1,75 @@
 // ============================================================================
 // LevelUP - Authentication & First-Time User Check (Supabase + Demo Mode)
+// Mendukung login/daftar berbasis Username & Password via Supabase Auth.
+// Catatan Supabase: Nonaktifkan "Confirm email" pada Authentication ->
+// Providers -> Email agar akun username bisa langsung masuk tanpa verifikasi.
 // ============================================================================
 
 import { supabase, isSupabaseConfigured } from './supabaseClient.js';
 import { store, loadDemoState } from './state.js';
+
+const AUTH_EMAIL_DOMAIN = 'levelup.app';
+const USERNAME_REGEX = /^[a-z0-9._-]{3,24}$/;
+
+/** Normalisasi username: huruf kecil, tanpa spasi, dan hapus '@' di awal */
+export function normalizeUsername(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, '');
+}
+
+/** Validasi format username (3–24 karakter: huruf, angka, titik, _, -) */
+export function validateUsername(raw) {
+  const username = normalizeUsername(raw);
+  if (!username) {
+    return { valid: false, username: '', error: 'Username wajib diisi.' };
+  }
+  if (username.length < 3 || username.length > 24) {
+    return {
+      valid: false,
+      username,
+      error: 'Username harus terdiri dari 3 sampai 24 karakter.',
+    };
+  }
+  if (!USERNAME_REGEX.test(username)) {
+    return {
+      valid: false,
+      username,
+      error: 'Username hanya boleh berisi huruf kecil, angka, titik (.), garis bawah (_), atau strip (-).',
+    };
+  }
+  return { valid: true, username, error: '' };
+}
+
+/** Mengubah username menjadi alamat email internal deterministik untuk Supabase Auth */
+export function usernameToAuthEmail(username) {
+  const clean = normalizeUsername(username);
+  return `${clean}@${AUTH_EMAIL_DOMAIN}`;
+}
+
+/** Mengonversi input umur (5–100) ke birth_year yang valid (1920–2025) */
+export function ageToBirthYear(ageRaw) {
+  const age = Math.floor(Number(ageRaw));
+  if (!Number.isFinite(age) || age < 5 || age > 100) return null;
+  const currentYear = new Date().getFullYear();
+  return Math.min(2025, Math.max(1920, currentYear - age));
+}
+
+/** Menerjemahkan pesan error umum Supabase Auth ke bahasa Indonesia yang ramah */
+export function mapAuthErrorMessage(err) {
+  const msg = String(err?.message || '');
+  if (/invalid login credentials/i.test(msg)) {
+    return 'Username atau password salah.';
+  }
+  if (/user already registered/i.test(msg)) {
+    return 'Username sudah terdaftar. Silakan gunakan username lain atau masuk.';
+  }
+  if (/email not confirmed/i.test(msg)) {
+    return 'Akun belum terkonfirmasi. Matikan opsi "Confirm email" di Supabase (Authentication → Providers → Email) untuk login langsung dengan username.';
+  }
+  return msg || 'Autentikasi gagal. Periksa username dan password Anda.';
+}
 
 /**
  * Menentukan apakah pengguna berstatus First-Time User (belum pernah
@@ -16,9 +82,20 @@ export function isFirstTimeUser(profile, sessions) {
   return !hasSessions && !hasDuration && !hasExp;
 }
 
-/** Memastikan profil pengguna ada di tabel public.profiles */
-export async function ensureSupabaseProfile(user, fallbackName = 'Player Baru') {
+/** Memastikan profil pengguna ada di tabel public.profiles dan menyinkronkan birth_year */
+export async function ensureSupabaseProfile(
+  user,
+  fallbackName = 'Player Baru',
+  fallbackBirthYear = null
+) {
   if (!supabase || !user) return null;
+
+  const metaBirthYear = Number(user.user_metadata?.birth_year);
+  const resolvedBirthYear =
+    fallbackBirthYear ??
+    (Number.isFinite(metaBirthYear) && metaBirthYear >= 1920 && metaBirthYear <= 2025
+      ? metaBirthYear
+      : null);
 
   const { data: existing, error: fetchError } = await supabase
     .from('profiles')
@@ -26,21 +103,37 @@ export async function ensureSupabaseProfile(user, fallbackName = 'Player Baru') 
     .eq('id', user.id)
     .maybeSingle();
 
-  if (existing && !fetchError) return existing;
+  if (existing && !fetchError) {
+    if (!existing.birth_year && resolvedBirthYear) {
+      const { data: updated, error: updateErr } = await supabase
+        .from('profiles')
+        .update({ birth_year: resolvedBirthYear, updated_at: new Date().toISOString() })
+        .eq('id', user.id)
+        .select()
+        .single();
+      if (!updateErr && updated) return updated;
+    }
+    return existing;
+  }
 
   const cleanName =
     String(user.user_metadata?.full_name || fallbackName || 'Player Baru')
       .trim()
       .slice(0, 40) || 'Player Baru';
 
+  const insertPayload = {
+    id: user.id,
+    full_name: cleanName,
+    total_exp: 0,
+    total_duration_seconds: 0,
+  };
+  if (resolvedBirthYear) {
+    insertPayload.birth_year = resolvedBirthYear;
+  }
+
   const { data: inserted, error: insertError } = await supabase
     .from('profiles')
-    .insert({
-      id: user.id,
-      full_name: cleanName,
-      total_exp: 0,
-      total_duration_seconds: 0,
-    })
+    .insert(insertPayload)
     .select()
     .single();
 
@@ -48,48 +141,70 @@ export async function ensureSupabaseProfile(user, fallbackName = 'Player Baru') 
   return inserted;
 }
 
-/** Login dengan Email & Password via Supabase Auth */
-export async function signInWithEmail(email, password) {
+/** Login dengan Username & Password via Supabase Auth */
+export async function signInWithUsername(rawUsername, password) {
   if (!isSupabaseConfigured() || !supabase) {
     throw new Error('Supabase belum dikonfigurasi. Gunakan Mode Demo untuk mencoba aplikasi.');
   }
 
+  const check = validateUsername(rawUsername);
+  if (!check.valid) throw new Error(check.error);
+
   const { data, error } = await supabase.auth.signInWithPassword({
-    email: email.trim(),
+    email: usernameToAuthEmail(check.username),
     password,
   });
 
-  if (error) throw error;
+  if (error) throw new Error(mapAuthErrorMessage(error));
   store.mode = 'supabase';
   store.user = data.user;
   store.profile = await ensureSupabaseProfile(data.user);
   return data;
 }
 
-/** Registrasi akun baru via Supabase Auth */
-export async function signUpWithEmail(fullName, email, password) {
+/** Registrasi akun baru dengan Nama Lengkap, Username, Password, dan Umur */
+export async function signUpWithUsername({ fullName, username: rawUsername, password, age }) {
   if (!isSupabaseConfigured() || !supabase) {
     throw new Error('Supabase belum dikonfigurasi. Gunakan Mode Demo untuk mencoba aplikasi.');
   }
 
+  const check = validateUsername(rawUsername);
+  if (!check.valid) throw new Error(check.error);
+
   const cleanName = String(fullName || '').trim().slice(0, 40) || 'Player Baru';
+  const birthYear = ageToBirthYear(age);
+
   const { data, error } = await supabase.auth.signUp({
-    email: email.trim(),
+    email: usernameToAuthEmail(check.username),
     password,
     options: {
-      data: { full_name: cleanName },
+      data: {
+        full_name: cleanName,
+        username: check.username,
+        age: birthYear ? Math.floor(Number(age)) : null,
+        birth_year: birthYear,
+      },
     },
   });
 
-  if (error) throw error;
+  if (error) throw new Error(mapAuthErrorMessage(error));
 
-  // Jika email confirmation dinonaktifkan di Supabase, session langsung tersedia
+  // Jika Confirm email dinonaktifkan di Supabase, session langsung aktif
   if (data.session && data.user) {
     store.mode = 'supabase';
     store.user = data.user;
-    store.profile = await ensureSupabaseProfile(data.user, cleanName);
+    store.profile = await ensureSupabaseProfile(data.user, cleanName, birthYear);
   }
   return data;
+}
+
+/** Alias kompatibilitas */
+export async function signInWithEmail(identifier, password) {
+  return signInWithUsername(identifier, password);
+}
+
+export async function signUpWithEmail(fullName, identifier, password, age = null) {
+  return signUpWithUsername({ fullName, username: identifier, password, age });
 }
 
 /** Mengambil sesi aktif Supabase jika masih tersimpan */

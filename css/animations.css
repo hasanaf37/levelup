@@ -96,14 +96,14 @@
   animation: tabFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Skeleton Loader */
+/* Skeleton Loader (Theme-Synced) */
 .skeleton {
   border-radius: var(--radius-md);
   background: linear-gradient(
     90deg,
-    var(--bg-surface) 25%,
-    var(--bg-elevated) 50%,
-    var(--bg-surface) 75%
+    var(--bg-surface) 22%,
+    rgba(var(--sl-glow-rgb, 56, 189, 248), 0.14) 50%,
+    var(--bg-surface) 78%
   );
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
@@ -172,6 +172,57 @@
 
 .timer-exercise-visual.move-switch-flash {
   animation: hwMoveSwitchFlash 0.65s ease-out 1;
+}
+
+/* Staggered cascade animation for Fisik Rank list */
+@keyframes rankItemCascade {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.rank-picker-accordion.open .template-card {
+  animation: rankItemCascade 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger-index, 0) * 55ms);
+}
+
+/* Solo Leveling System Hologram Window Animations */
+@keyframes slHologramOpen {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.12) scaleX(0.92);
+    filter: brightness(1.8);
+  }
+  55% {
+    opacity: 1;
+    transform: scaleY(1.02) scaleX(1.01);
+    filter: brightness(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1) scaleX(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes slPulseBorder {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px rgba(var(--sl-glow-soft-rgb, 125, 211, 252), 0.18),
+      0 0 38px rgba(var(--sl-glow-rgb, 56, 189, 248), 0.22),
+      inset 0 0 28px rgba(var(--sl-glow-rgb, 56, 189, 248), 0.1);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(var(--sl-glow-soft-rgb, 125, 211, 252), 0.34),
+      0 0 54px rgba(var(--sl-glow-rgb, 56, 189, 248), 0.38),
+      inset 0 0 36px rgba(var(--sl-glow-rgb, 56, 189, 248), 0.16);
+  }
 }
 
 /* Respect reduced motion preferences */

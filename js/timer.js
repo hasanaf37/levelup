@@ -128,7 +128,7 @@ export class WorkoutTimer {
       try {
         new Notification('LevelUP — Timer Dihentikan', {
           body: AUTO_STOP_MESSAGE,
-          icon: './assets/icon.svg',
+          icon: './assets/app-icon.png',
           tag: 'levelup-anticheat-pause',
         });
       } catch {

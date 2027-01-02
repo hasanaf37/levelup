@@ -69,6 +69,44 @@
   --shadow-nav: 0 -8px 28px rgba(2, 6, 23, 0.45);
   --chart-grid: rgba(148, 163, 184, 0.14);
   --chart-text: #94A3B8;
+
+  /* Solo Leveling System Window & Logo Harmony — Slate Cyan */
+  --sl-backdrop: radial-gradient(circle at 50% 42%, rgba(14, 116, 144, 0.24) 0%, rgba(2, 6, 23, 0.86) 68%);
+  --sl-bg: radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.16), transparent 56%), linear-gradient(180deg, rgba(6, 16, 36, 0.96) 0%, rgba(10, 24, 52, 0.97) 100%);
+  --sl-border: rgba(56, 189, 248, 0.68);
+  --sl-corner: #7DD3FC;
+  --sl-glow-rgb: 56, 189, 248;
+  --sl-glow-soft-rgb: 125, 211, 252;
+  --sl-scanline: rgba(56, 189, 248, 0.04);
+  --sl-text: #F8FAFC;
+  --sl-subtext: #CBD5E1;
+  --sl-label: #7DD3FC;
+  --sl-header-bg: rgba(56, 189, 248, 0.1);
+  --sl-header-border: rgba(56, 189, 248, 0.52);
+  --sl-exclaim-bg: #7DD3FC;
+  --sl-exclaim-text: #061024;
+  --sl-tag-text: #E0F2FE;
+  --sl-footer: rgba(125, 211, 252, 0.6);
+  --sl-tab-bg: rgba(4, 12, 28, 0.72);
+  --sl-tab-text: #94A3B8;
+  --sl-tab-active-bg: rgba(56, 189, 248, 0.2);
+  --sl-tab-active-text: #E0F2FE;
+  --sl-input-bg: rgba(4, 12, 28, 0.82);
+  --sl-input-text: #F8FAFC;
+  --sl-input-placeholder: rgba(148, 163, 184, 0.72);
+  --sl-close-bg: rgba(14, 116, 144, 0.18);
+  --sl-close-text: #BAE6FD;
+  --sl-close-hover-bg: rgba(56, 189, 248, 0.25);
+  --sl-cta-gradient: linear-gradient(135deg, #0284C7 0%, #38BDF8 50%, #6366F1 100%);
+  --sl-cta-border: rgba(186, 230, 253, 0.75);
+  --sl-cta-text: #FFFFFF;
+  --sl-error: #FCA5A5;
+  --sl-notice-bg: rgba(251, 191, 36, 0.14);
+  --sl-notice-text: #FDE68A;
+  --sl-notice-border: rgba(251, 191, 36, 0.38);
+  --logo-blend: screen;
+  --logo-filter: contrast(1.08) brightness(1.05) drop-shadow(0 0 12px rgba(56, 189, 248, 0.34));
+  --logo-opacity: 0.94;
 }
 
 [data-theme="dark-emerald"] {
@@ -108,6 +146,44 @@
   --shadow-nav: 0 -8px 28px rgba(3, 12, 10, 0.48);
   --chart-grid: rgba(134, 179, 166, 0.16);
   --chart-text: #86B3A6;
+
+  /* Solo Leveling System Window & Logo Harmony — Emerald Teal */
+  --sl-backdrop: radial-gradient(circle at 50% 42%, rgba(16, 185, 129, 0.2) 0%, rgba(3, 14, 12, 0.86) 68%);
+  --sl-bg: radial-gradient(circle at 50% 0%, rgba(52, 211, 153, 0.16), transparent 56%), linear-gradient(180deg, rgba(6, 24, 20, 0.96) 0%, rgba(10, 34, 29, 0.97) 100%);
+  --sl-border: rgba(52, 211, 153, 0.68);
+  --sl-corner: #6EE7B7;
+  --sl-glow-rgb: 52, 211, 153;
+  --sl-glow-soft-rgb: 110, 231, 183;
+  --sl-scanline: rgba(52, 211, 153, 0.04);
+  --sl-text: #ECFDF5;
+  --sl-subtext: #B8DDD2;
+  --sl-label: #6EE7B7;
+  --sl-header-bg: rgba(52, 211, 153, 0.1);
+  --sl-header-border: rgba(52, 211, 153, 0.52);
+  --sl-exclaim-bg: #6EE7B7;
+  --sl-exclaim-text: #061814;
+  --sl-tag-text: #D1FAE5;
+  --sl-footer: rgba(110, 231, 183, 0.62);
+  --sl-tab-bg: rgba(4, 18, 15, 0.76);
+  --sl-tab-text: #86B3A6;
+  --sl-tab-active-bg: rgba(52, 211, 153, 0.2);
+  --sl-tab-active-text: #D1FAE5;
+  --sl-input-bg: rgba(4, 18, 15, 0.84);
+  --sl-input-text: #ECFDF5;
+  --sl-input-placeholder: rgba(134, 179, 166, 0.68);
+  --sl-close-bg: rgba(16, 185, 129, 0.16);
+  --sl-close-text: #A7F3D0;
+  --sl-close-hover-bg: rgba(52, 211, 153, 0.25);
+  --sl-cta-gradient: linear-gradient(135deg, #059669 0%, #34D399 50%, #14B8A6 100%);
+  --sl-cta-border: rgba(167, 243, 208, 0.76);
+  --sl-cta-text: #042219;
+  --sl-error: #FDA4AF;
+  --sl-notice-bg: rgba(251, 191, 36, 0.14);
+  --sl-notice-text: #FDE68A;
+  --sl-notice-border: rgba(251, 191, 36, 0.38);
+  --logo-blend: screen;
+  --logo-filter: hue-rotate(-78deg) saturate(1.16) contrast(1.08) brightness(1.05) drop-shadow(0 0 12px rgba(52, 211, 153, 0.36));
+  --logo-opacity: 0.94;
 }
 
 [data-theme="dark-sunset"] {
@@ -147,6 +223,44 @@
   --shadow-nav: 0 -8px 28px rgba(10, 4, 8, 0.48);
   --chart-grid: rgba(198, 152, 167, 0.16);
   --chart-text: #C698A7;
+
+  /* Solo Leveling System Window & Logo Harmony — Rose Amber */
+  --sl-backdrop: radial-gradient(circle at 50% 42%, rgba(244, 63, 94, 0.2) 0%, rgba(14, 6, 11, 0.88) 68%);
+  --sl-bg: radial-gradient(circle at 50% 0%, rgba(251, 113, 133, 0.17), transparent 56%), linear-gradient(180deg, rgba(28, 12, 21, 0.96) 0%, rgba(38, 18, 28, 0.97) 100%);
+  --sl-border: rgba(251, 113, 133, 0.68);
+  --sl-corner: #FDA4AF;
+  --sl-glow-rgb: 251, 113, 133;
+  --sl-glow-soft-rgb: 253, 164, 175;
+  --sl-scanline: rgba(251, 113, 133, 0.04);
+  --sl-text: #FFF1F2;
+  --sl-subtext: #E2B8C6;
+  --sl-label: #FDA4AF;
+  --sl-header-bg: rgba(251, 113, 133, 0.11);
+  --sl-header-border: rgba(251, 113, 133, 0.54);
+  --sl-exclaim-bg: #FBBF24;
+  --sl-exclaim-text: #1B1118;
+  --sl-tag-text: #FFE4E6;
+  --sl-footer: rgba(253, 164, 175, 0.62);
+  --sl-tab-bg: rgba(20, 8, 14, 0.78);
+  --sl-tab-text: #C698A7;
+  --sl-tab-active-bg: rgba(251, 113, 133, 0.22);
+  --sl-tab-active-text: #FFE4E6;
+  --sl-input-bg: rgba(20, 8, 14, 0.84);
+  --sl-input-text: #FFF1F2;
+  --sl-input-placeholder: rgba(198, 152, 167, 0.68);
+  --sl-close-bg: rgba(244, 63, 94, 0.16);
+  --sl-close-text: #FECDD3;
+  --sl-close-hover-bg: rgba(251, 113, 133, 0.26);
+  --sl-cta-gradient: linear-gradient(135deg, #E11D48 0%, #FB7185 52%, #F59E0B 100%);
+  --sl-cta-border: rgba(254, 205, 211, 0.76);
+  --sl-cta-text: #FFFFFF;
+  --sl-error: #FDE68A;
+  --sl-notice-bg: rgba(251, 191, 36, 0.14);
+  --sl-notice-text: #FDE68A;
+  --sl-notice-border: rgba(251, 191, 36, 0.38);
+  --logo-blend: screen;
+  --logo-filter: hue-rotate(66deg) saturate(1.18) contrast(1.08) brightness(1.06) drop-shadow(0 0 12px rgba(251, 113, 133, 0.36));
+  --logo-opacity: 0.94;
 }
 
 [data-theme="dark-aurora"] {
@@ -186,6 +300,44 @@
   --shadow-nav: 0 -8px 28px rgba(5, 4, 15, 0.48);
   --chart-grid: rgba(169, 162, 204, 0.16);
   --chart-text: #A9A2CC;
+
+  /* Solo Leveling System Window & Logo Harmony — Aurora Violet */
+  --sl-backdrop: radial-gradient(circle at 50% 42%, rgba(139, 92, 246, 0.24) 0%, rgba(8, 6, 20, 0.88) 68%);
+  --sl-bg: radial-gradient(circle at 50% 0%, rgba(167, 139, 250, 0.18), transparent 56%), linear-gradient(180deg, rgba(16, 12, 36, 0.96) 0%, rgba(25, 19, 52, 0.97) 100%);
+  --sl-border: rgba(167, 139, 250, 0.7);
+  --sl-corner: #C4B5FD;
+  --sl-glow-rgb: 167, 139, 250;
+  --sl-glow-soft-rgb: 196, 181, 253;
+  --sl-scanline: rgba(167, 139, 250, 0.045);
+  --sl-text: #F5F3FF;
+  --sl-subtext: #CFC9EC;
+  --sl-label: #C4B5FD;
+  --sl-header-bg: rgba(167, 139, 250, 0.12);
+  --sl-header-border: rgba(167, 139, 250, 0.56);
+  --sl-exclaim-bg: #22D3EE;
+  --sl-exclaim-text: #151226;
+  --sl-tag-text: #EDE9FE;
+  --sl-footer: rgba(196, 181, 253, 0.62);
+  --sl-tab-bg: rgba(12, 9, 28, 0.78);
+  --sl-tab-text: #A9A2CC;
+  --sl-tab-active-bg: rgba(167, 139, 250, 0.22);
+  --sl-tab-active-text: #EDE9FE;
+  --sl-input-bg: rgba(12, 9, 28, 0.84);
+  --sl-input-text: #F5F3FF;
+  --sl-input-placeholder: rgba(169, 162, 204, 0.68);
+  --sl-close-bg: rgba(139, 92, 246, 0.18);
+  --sl-close-text: #DDD6FE;
+  --sl-close-hover-bg: rgba(167, 139, 250, 0.28);
+  --sl-cta-gradient: linear-gradient(135deg, #7C3AED 0%, #A78BFA 52%, #22D3EE 100%);
+  --sl-cta-border: rgba(221, 214, 254, 0.78);
+  --sl-cta-text: #FFFFFF;
+  --sl-error: #FDA4AF;
+  --sl-notice-bg: rgba(251, 191, 36, 0.14);
+  --sl-notice-text: #FDE68A;
+  --sl-notice-border: rgba(251, 191, 36, 0.38);
+  --logo-blend: screen;
+  --logo-filter: hue-rotate(14deg) saturate(1.22) contrast(1.08) brightness(1.06) drop-shadow(0 0 12px rgba(167, 139, 250, 0.38));
+  --logo-opacity: 0.94;
 }
 
 [data-theme="light"],
@@ -240,6 +392,44 @@
   --shadow-nav: 0 -6px 22px rgba(15, 23, 42, 0.07);
   --chart-grid: rgba(15, 23, 42, 0.08);
   --chart-text: #475569;
+
+  /* Solo Leveling System Window & Logo Harmony — Cloud Sky (Light Frosted HUD) */
+  --sl-backdrop: radial-gradient(circle at 50% 42%, rgba(2, 132, 199, 0.2) 0%, rgba(15, 23, 42, 0.44) 70%);
+  --sl-bg: radial-gradient(circle at 50% 0%, rgba(2, 132, 199, 0.12), transparent 56%), linear-gradient(180deg, rgba(248, 251, 255, 0.96) 0%, rgba(235, 244, 255, 0.97) 100%);
+  --sl-border: rgba(2, 132, 199, 0.56);
+  --sl-corner: #0284C7;
+  --sl-glow-rgb: 2, 132, 199;
+  --sl-glow-soft-rgb: 79, 70, 229;
+  --sl-scanline: rgba(2, 132, 199, 0.035);
+  --sl-text: #0F172A;
+  --sl-subtext: #475569;
+  --sl-label: #0369A1;
+  --sl-header-bg: rgba(2, 132, 199, 0.1);
+  --sl-header-border: rgba(2, 132, 199, 0.4);
+  --sl-exclaim-bg: #0284C7;
+  --sl-exclaim-text: #FFFFFF;
+  --sl-tag-text: #0C4A6E;
+  --sl-footer: rgba(3, 105, 161, 0.72);
+  --sl-tab-bg: rgba(226, 232, 240, 0.75);
+  --sl-tab-text: #475569;
+  --sl-tab-active-bg: rgba(2, 132, 199, 0.15);
+  --sl-tab-active-text: #0369A1;
+  --sl-input-bg: rgba(255, 255, 255, 0.9);
+  --sl-input-text: #0F172A;
+  --sl-input-placeholder: #94A3B8;
+  --sl-close-bg: rgba(2, 132, 199, 0.1);
+  --sl-close-text: #0369A1;
+  --sl-close-hover-bg: rgba(2, 132, 199, 0.2);
+  --sl-cta-gradient: linear-gradient(135deg, #0284C7 0%, #2563EB 52%, #4F46E5 100%);
+  --sl-cta-border: rgba(255, 255, 255, 0.55);
+  --sl-cta-text: #FFFFFF;
+  --sl-error: #BE123C;
+  --sl-notice-bg: rgba(217, 119, 6, 0.12);
+  --sl-notice-text: #92400E;
+  --sl-notice-border: rgba(217, 119, 6, 0.35);
+  --logo-blend: multiply;
+  --logo-filter: invert(1) hue-rotate(180deg) saturate(1.28) contrast(1.24) brightness(1.06);
+  --logo-opacity: 0.95;
 }
 
 [data-theme="light-warm"] {
@@ -286,6 +476,44 @@
   --shadow-nav: 0 -6px 22px rgba(41, 29, 26, 0.07);
   --chart-grid: rgba(41, 29, 26, 0.09);
   --chart-text: #6B534C;
+
+  /* Solo Leveling System Window & Logo Harmony — Warm Peach (Light Frosted HUD) */
+  --sl-backdrop: radial-gradient(circle at 50% 42%, rgba(234, 88, 12, 0.18) 0%, rgba(41, 29, 26, 0.46) 70%);
+  --sl-bg: radial-gradient(circle at 50% 0%, rgba(234, 88, 12, 0.12), transparent 56%), linear-gradient(180deg, rgba(255, 250, 246, 0.97) 0%, rgba(254, 239, 230, 0.97) 100%);
+  --sl-border: rgba(234, 88, 12, 0.54);
+  --sl-corner: #EA580C;
+  --sl-glow-rgb: 234, 88, 12;
+  --sl-glow-soft-rgb: 219, 39, 119;
+  --sl-scanline: rgba(234, 88, 12, 0.03);
+  --sl-text: #291D1A;
+  --sl-subtext: #6B534C;
+  --sl-label: #C2410C;
+  --sl-header-bg: rgba(234, 88, 12, 0.1);
+  --sl-header-border: rgba(234, 88, 12, 0.38);
+  --sl-exclaim-bg: #EA580C;
+  --sl-exclaim-text: #FFFFFF;
+  --sl-tag-text: #9A3412;
+  --sl-footer: rgba(194, 65, 12, 0.72);
+  --sl-tab-bg: rgba(243, 226, 219, 0.85);
+  --sl-tab-text: #755B54;
+  --sl-tab-active-bg: rgba(234, 88, 12, 0.15);
+  --sl-tab-active-text: #C2410C;
+  --sl-input-bg: rgba(255, 255, 255, 0.9);
+  --sl-input-text: #291D1A;
+  --sl-input-placeholder: #A58980;
+  --sl-close-bg: rgba(234, 88, 12, 0.1);
+  --sl-close-text: #C2410C;
+  --sl-close-hover-bg: rgba(234, 88, 12, 0.2);
+  --sl-cta-gradient: linear-gradient(135deg, #EA580C 0%, #F97316 48%, #DB2777 100%);
+  --sl-cta-border: rgba(255, 255, 255, 0.55);
+  --sl-cta-text: #FFFFFF;
+  --sl-error: #BE123C;
+  --sl-notice-bg: rgba(217, 119, 6, 0.12);
+  --sl-notice-text: #92400E;
+  --sl-notice-border: rgba(217, 119, 6, 0.35);
+  --logo-blend: multiply;
+  --logo-filter: invert(1) hue-rotate(246deg) saturate(1.32) contrast(1.24) brightness(1.06);
+  --logo-opacity: 0.95;
 }
 
 /* Global Typography & Spacing Tokens */

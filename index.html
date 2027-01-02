@@ -11,13 +11,24 @@
   <title>LevelUP — RPG Self-Improvement Tracker</title>
 
   <link rel="manifest" href="./manifest.json">
-  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
-  <link rel="apple-touch-icon" href="./assets/icon.svg">
+  <link rel="icon" type="image/png" href="./assets/app-icon.png">
+  <link rel="apple-touch-icon" href="./assets/app-icon.png">
 
   <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Intro Splash Guard: lewati animasi saat refresh / sudah diputar di sesi ini -->
+  <script>
+    try {
+      var navEntry = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+      var isReload = navEntry ? navEntry.type === 'reload' : (performance.navigation && performance.navigation.type === 1);
+      if (isReload || sessionStorage.getItem('levelup_intro_played') === '1') {
+        document.documentElement.classList.add('skip-intro');
+      }
+    } catch (e) {}
+  </script>
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="./css/variables.css">
@@ -40,20 +51,118 @@
 </head>
 <body>
   <!-- ===================================================================== -->
-  <!-- AUTH SCREEN (LOGIN / REGISTER / DEMO MODE)                            -->
+  <!-- INTRO VIDEO SPLASH (MUTED, PLAYS ON FRESH OPEN, SKIPS ON REFRESH)     -->
   <!-- ===================================================================== -->
-  <section id="authScreen" class="auth-screen hidden" aria-label="Autentikasi LevelUP">
-    <div class="auth-card">
-      <div class="auth-brand">
-        <div class="auth-logo">
-          <i data-lucide="zap"></i>
-        </div>
-        <h1 class="auth-title">LevelUP</h1>
-        <p class="auth-subtitle">Ubah waktu latihan Fisik &amp; IQ menjadi EXP, Level, dan Rank nyata.</p>
+  <div id="introSplash" class="intro-splash" role="presentation" aria-label="Animasi pembuka LevelUP">
+    <div class="intro-splash-frame">
+      <video
+        id="introSplashVideo"
+        class="intro-splash-video"
+        src="./assets/intro.mp4"
+        muted
+        playsinline
+        preload="auto"
+      ></video>
+      <button type="button" id="skipIntroBtn" class="intro-skip-btn" aria-label="Lewati animasi pembuka">
+        <span>Lewati</span>
+        <i data-lucide="chevron-right"></i>
+      </button>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var splash = document.getElementById('introSplash');
+      var video = document.getElementById('introSplashVideo');
+      var skipBtn = document.getElementById('skipIntroBtn');
+      if (!splash || !video) return;
+
+      if (document.documentElement.classList.contains('skip-intro')) {
+        splash.classList.add('hidden');
+        try {
+          video.pause();
+          video.removeAttribute('src');
+          video.load();
+        } catch (e) {}
+        return;
+      }
+
+      try {
+        sessionStorage.setItem('levelup_intro_played', '1');
+      } catch (e) {}
+
+      video.muted = true;
+      video.playsInline = true;
+      video.loop = false;
+
+      var dismissed = false;
+      var fallbackTimer = null;
+
+      function dismissIntro() {
+        if (dismissed) return;
+        dismissed = true;
+        if (fallbackTimer !== null) {
+          clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+        splash.classList.add('is-exiting');
+        setTimeout(function () {
+          try { video.pause(); } catch (e) {}
+          splash.classList.add('hidden');
+          document.documentElement.classList.add('skip-intro');
+        }, 560);
+      }
+
+      video.addEventListener('ended', dismissIntro, { once: true });
+      video.addEventListener('error', dismissIntro, { once: true });
+      video.addEventListener('timeupdate', function () {
+        if (video.duration > 0 && video.currentTime >= video.duration - 0.08) {
+          dismissIntro();
+        }
+      });
+      if (skipBtn) {
+        skipBtn.addEventListener('click', dismissIntro, { once: true });
+      }
+
+      fallbackTimer = setTimeout(dismissIntro, 4500);
+      var playPromise = video.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(dismissIntro);
+      }
+    })();
+  </script>
+
+  <!-- ===================================================================== -->
+  <!-- AUTH POPUP MODAL — SOLO LEVELING SYSTEM WINDOW                        -->
+  <!-- ===================================================================== -->
+  <section id="authScreen" class="auth-screen hidden" role="dialog" aria-modal="true" aria-label="Sistem Autentikasi LevelUP">
+    <div class="auth-card sl-system-window">
+      <span class="sl-scanlines" aria-hidden="true"></span>
+      <span class="sl-corner tl" aria-hidden="true"></span>
+      <span class="sl-corner tr" aria-hidden="true"></span>
+      <span class="sl-corner bl" aria-hidden="true"></span>
+      <span class="sl-corner br" aria-hidden="true"></span>
+
+      <button type="button" id="closeAuthModalBtn" class="icon-btn auth-close-btn sl-close-btn" aria-label="Tutup popup login">
+        <i data-lucide="x"></i>
+      </button>
+
+      <div class="sl-system-header">
+        <span class="sl-exclaim" aria-hidden="true">!</span>
+        <span class="sl-system-tag">NOTIFICATION • SYSTEM</span>
       </div>
 
+      <div class="auth-brand">
+        <h1 class="sr-only">LevelUP</h1>
+        <div class="auth-logo-banner-wrap">
+          <img src="./assets/logo.png" alt="LevelUP" class="auth-logo-banner">
+        </div>
+        <p class="auth-subtitle">Saatnya Ubah Latihan Fisik &amp; Asah IQ Jadi EXP, Naik Level, dan Raih Rank Nyata! 🔥💪</p>
+      </div>
+
+      <div class="sl-hud-divider" aria-hidden="true"><span></span></div>
+
       <div id="authConfigNotice" class="auth-notice hidden">
-        Supabase belum dikonfigurasi pada <strong>js/supabaseClient.js</strong>. Anda tetap dapat mencoba seluruh fitur lewat <strong>Mode Demo Lokal</strong>.
+        Supabase belum dikonfigurasi pada <strong>js/supabaseClient.js</strong>.
       </div>
 
       <div class="auth-tabs" role="tablist">
@@ -63,13 +172,13 @@
 
       <form id="authForm" class="form-stack" novalidate>
         <div id="authNameGroup" class="form-group hidden">
-          <label for="authFullName" class="form-label">Nama Tampilan</label>
+          <label for="authFullName" class="form-label">Nama Lengkap</label>
           <input id="authFullName" type="text" class="form-input" placeholder="Contoh: Raka Pratama" maxlength="40" autocomplete="name">
         </div>
 
         <div class="form-group">
-          <label for="authEmail" class="form-label">Email</label>
-          <input id="authEmail" type="email" class="form-input" placeholder="nama@email.com" required autocomplete="email">
+          <label for="authUsername" class="form-label">Username</label>
+          <input id="authUsername" type="text" class="form-input" placeholder="Masukkan username" minlength="3" maxlength="24" required autocomplete="username" autocapitalize="none" spellcheck="false">
         </div>
 
         <div class="form-group">
@@ -77,20 +186,20 @@
           <input id="authPassword" type="password" class="form-input" placeholder="Minimal 6 karakter" minlength="6" required autocomplete="current-password">
         </div>
 
+        <div id="authAgeGroup" class="form-group hidden">
+          <label for="authAge" class="form-label">Umur</label>
+          <input id="authAge" type="number" class="form-input" placeholder="Contoh: 22" min="5" max="100" inputmode="numeric">
+        </div>
+
         <p id="authError" class="form-error hidden" role="alert"></p>
 
-        <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-full">
+        <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-full sl-submit-btn">
           <i data-lucide="log-in"></i>
           <span>Masuk ke LevelUP</span>
         </button>
       </form>
 
-      <div class="auth-divider">atau</div>
-
-      <button type="button" id="demoModeBtn" class="btn btn-secondary btn-full">
-        <i data-lucide="sparkles"></i>
-        <span>Coba Mode Demo</span>
-      </button>
+      <div class="sl-system-footer" aria-hidden="true">SYSTEM READY • PLAYER AUTHENTICATION</div>
     </div>
   </section>
 
@@ -101,14 +210,13 @@
     <!-- Sticky Header: Tanggal Lengkap + Jam Real-Time WIB + Theme Toggle -->
     <header class="app-header">
       <div class="header-brand">
-        <div class="brand-mark" aria-hidden="true">
-          <i data-lucide="zap"></i>
+        <div class="brand-mark brand-mark-logo" aria-hidden="true">
+          <img src="./assets/logo.png" alt="LevelUP" class="header-logo-img">
         </div>
         <div class="header-clock">
           <span id="clockDate" class="clock-date">Memuat tanggal...</span>
           <div class="clock-time-row">
             <span id="clockTime" class="clock-time">00:00:00 WIB</span>
-            <span id="modeBadge" class="mode-pill hidden">Demo</span>
           </div>
         </div>
       </div>
@@ -472,12 +580,31 @@
             </div>
           </div>
 
-          <div class="form-group">
-            <span class="form-label">
-              <span id="fisikTemplatesLabel">2. Pilih Template Push-up</span>
-              <span class="form-hint">Pemula – Komandan</span>
-            </span>
-            <div id="fisikTemplatesGrid" class="template-list" role="radiogroup" aria-label="Template level latihan fisik"></div>
+          <div id="fisikRankAccordion" class="form-group rank-picker-accordion">
+            <button
+              type="button"
+              id="fisikRankToggleBtn"
+              class="rank-picker-trigger"
+              aria-expanded="false"
+              aria-controls="fisikTemplatesWrap"
+            >
+              <span class="rank-picker-trigger-left">
+                <span class="rank-picker-icon"><i data-lucide="shield"></i></span>
+                <span class="rank-picker-text">
+                  <span id="fisikTemplatesLabel" class="rank-picker-title">2. Pilih Rank Push-up</span>
+                  <span id="fisikSelectedRankPill" class="rank-picker-sub">Terpilih: Pemula (Rank F–E)</span>
+                </span>
+              </span>
+              <span class="rank-picker-chevron" aria-hidden="true">
+                <i data-lucide="chevron-down"></i>
+              </span>
+            </button>
+
+            <div id="fisikTemplatesWrap" class="rank-picker-drawer" aria-hidden="true">
+              <div class="rank-picker-drawer-inner">
+                <div id="fisikTemplatesGrid" class="template-list" role="radiogroup" aria-label="Pilihan rank latihan fisik"></div>
+              </div>
+            </div>
           </div>
 
           <div id="fisikExpPreview" class="exp-preview-card">
