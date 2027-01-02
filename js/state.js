@@ -1,0 +1,1034 @@
+// ============================================================================
+// LevelUP - Global State, RPG Level/EXP/Rank Formulas & Demo Mode Store
+// ============================================================================
+
+/** Durasi minimum latihan yang valid (detik) agar tidak terjadi spam EXP */
+export const MIN_VALID_DURATION_SECONDS = 10;
+
+/** Durasi minimum latihan Fisik agar Bonus Complete Repetisi ter-ceklis otomatis (detik) */
+export const MIN_REP_BONUS_SECONDS = 60;
+
+/** Durasi default per gerakan dalam alur Home Workout (detik) */
+export const DEFAULT_MOVE_DURATION_SECONDS = 30;
+
+/** Pengali EXP saat pemain memilih Menyerah (-50% penalti) */
+export const SURRENDER_EXP_MULTIPLIER = 0.5;
+
+/** Menghitung EXP setelah penalti Menyerah (-50%) */
+export function calcSurrenderExp(normalExp) {
+  return Math.max(0, Math.floor((Number(normalExp) || 0) * SURRENDER_EXP_MULTIPLIER));
+}
+
+/**
+ * Menentukan status sesi latihan ('completed' | 'surrendered').
+ * Kompatibel dengan kolom description Supabase tanpa perlu migrasi database.
+ */
+export function getSessionStatus(session) {
+  if (!session) return 'completed';
+  if (session.status === 'surrendered') return 'surrendered';
+  if (/status:\s*menyerah/i.test(String(session.description || ''))) return 'surrendered';
+  return 'completed';
+}
+
+/**
+ * Konversi waktu -> EXP
+ * 1 Menit latihan = 10 EXP (0.167 EXP/detik), dibulatkan integer saat selesai.
+ * Ubah konstanta ini jika ingin menyesuaikan kecepatan naik level.
+ */
+export const EXP_PER_MINUTE = 10;
+
+/**
+ * Pembagi kurva kuadratik formula level:
+ * Level = Math.floor(Math.sqrt(total_exp / LEVEL_EXP_DIVISOR)) + 1
+ */
+export const LEVEL_EXP_DIVISOR = 50;
+
+/** Kunci penyimpanan lokal */
+export const STORAGE_KEYS = {
+  theme: 'levelup_theme',
+  demoState: 'levelup_demo_state_v1',
+};
+
+/**
+ * Daftar preset tema campuran warna (4 Gelap + 2 Terang) yang nyaman di mata.
+ */
+export const THEME_PRESETS = [
+  {
+    id: 'dark-slate',
+    name: 'Slate Cyan',
+    mode: 'dark',
+    desc: 'Gelap • Cyan + Indigo',
+    metaColor: '#0F172A',
+    swatch: 'linear-gradient(135deg, #0F172A 0%, #38BDF8 55%, #818CF8 100%)',
+  },
+  {
+    id: 'dark-emerald',
+    name: 'Emerald Teal',
+    mode: 'dark',
+    desc: 'Gelap • Hijau + Toska',
+    metaColor: '#0C1B18',
+    swatch: 'linear-gradient(135deg, #0C1B18 0%, #34D399 55%, #2DD4BF 100%)',
+  },
+  {
+    id: 'dark-sunset',
+    name: 'Rose Amber',
+    mode: 'dark',
+    desc: 'Gelap • Mawar + Emas',
+    metaColor: '#1B1118',
+    swatch: 'linear-gradient(135deg, #1B1118 0%, #FB7185 55%, #FBBF24 100%)',
+  },
+  {
+    id: 'dark-aurora',
+    name: 'Aurora Violet',
+    mode: 'dark',
+    desc: 'Gelap • Ungu + Langit',
+    metaColor: '#151226',
+    swatch: 'linear-gradient(135deg, #151226 0%, #A78BFA 55%, #22D3EE 100%)',
+  },
+  {
+    id: 'light-sky',
+    name: 'Cloud Sky',
+    mode: 'light',
+    desc: 'Terang • Biru + Indigo',
+    metaColor: '#F8FAFC',
+    swatch: 'linear-gradient(135deg, #F8FAFC 0%, #0284C7 55%, #4F46E5 100%)',
+  },
+  {
+    id: 'light-warm',
+    name: 'Warm Peach',
+    mode: 'light',
+    desc: 'Terang • Persik + Berry',
+    metaColor: '#FFF8F5',
+    swatch: 'linear-gradient(135deg, #FFF8F5 0%, #FB923C 55%, #EC4899 100%)',
+  },
+];
+
+/** Mengonversi nilai tema lama ('dark'/'light') atau ID preset ke objek preset valid */
+export function resolveThemePreset(raw) {
+  if (raw === 'dark') return THEME_PRESETS[0];
+  if (raw === 'light') return THEME_PRESETS[4];
+  return THEME_PRESETS.find((p) => p.id === raw) || THEME_PRESETS[0];
+}
+
+/**
+ * Menghitung EXP dari durasi detik.
+ * Mengembalikan 0 jika durasi kurang dari batas minimum 10 detik.
+ */
+export function calcExpFromSeconds(seconds, { enforceMin = true } = {}) {
+  const safeSec = Math.max(0, Math.floor(Number(seconds) || 0));
+  if (enforceMin && safeSec < MIN_VALID_DURATION_SECONDS) return 0;
+  if (safeSec === 0) return 0;
+  return Math.max(1, Math.round((safeSec / 60) * EXP_PER_MINUTE));
+}
+
+/**
+ * Katalog Latihan Fisik berbasis Template Tier RPG:
+ * Pemula, Senior, Veteran, dan Komandan.
+ * Setiap template berisi kombinasi gerakan + jumlah repetisi/langkah + Bonus EXP tetap,
+ * ditambah EXP Waktu Penyelesaian (10 EXP/menit).
+ */
+export const FISIK_CATALOG = {
+  'Push-up': {
+    label: 'Push-up',
+    image: './assets/pushup.jpg',
+    unit: 'Rep',
+    defaultTemplateId: 'pemula',
+    templates: [
+      {
+        id: 'pemula',
+        tier: 'Pemula',
+        rankTag: 'Rank F–E',
+        minLevel: 1,
+        requiredRank: 'F',
+        totalTarget: 20,
+        bonusExp: 20,
+        moves: [
+          { name: 'Knee Push-up', count: 10, durationSec: 30 },
+          { name: 'Incline Push-up', count: 10, durationSec: 30 },
+        ],
+      },
+      {
+        id: 'senior',
+        tier: 'Senior',
+        rankTag: 'Rank D–C',
+        minLevel: 10,
+        requiredRank: 'D',
+        totalTarget: 45,
+        bonusExp: 42,
+        moves: [
+          { name: 'Standard Push-up', count: 20, durationSec: 30 },
+          { name: 'Wide Push-up', count: 15, durationSec: 30 },
+          { name: 'Knee Push-up', count: 10, durationSec: 30 },
+        ],
+      },
+      {
+        id: 'veteran',
+        tier: 'Veteran',
+        rankTag: 'Rank B',
+        minLevel: 23,
+        requiredRank: 'B',
+        totalTarget: 60,
+        bonusExp: 78,
+        moves: [
+          { name: 'Standard Push-up', count: 25, durationSec: 30 },
+          { name: 'Diamond Push-up', count: 20, durationSec: 30 },
+          { name: 'Decline Push-up', count: 15, durationSec: 30 },
+        ],
+      },
+      {
+        id: 'komandan',
+        tier: 'Komandan',
+        rankTag: 'Rank A',
+        minLevel: 31,
+        requiredRank: 'A',
+        totalTarget: 100,
+        bonusExp: 135,
+        moves: [
+          { name: 'Diamond Push-up', count: 30, durationSec: 30 },
+          { name: 'Decline Push-up', count: 25, durationSec: 30 },
+          { name: 'Archer Push-up', count: 20, durationSec: 30 },
+          { name: 'Standard Push-up', count: 25, durationSec: 30 },
+        ],
+      },
+    ],
+  },
+  Squat: {
+    label: 'Squat',
+    image: './assets/squat.jpg',
+    unit: 'Rep',
+    defaultTemplateId: 'pemula',
+    templates: [
+      {
+        id: 'pemula',
+        tier: 'Pemula',
+        rankTag: 'Rank F–E',
+        minLevel: 1,
+        requiredRank: 'F',
+        totalTarget: 25,
+        bonusExp: 20,
+        moves: [
+          { name: 'Half Squat', count: 15, durationSec: 30 },
+          { name: 'Bodyweight Squat', count: 10, durationSec: 30 },
+        ],
+      },
+      {
+        id: 'senior',
+        tier: 'Senior',
+        rankTag: 'Rank D–C',
+        minLevel: 10,
+        requiredRank: 'D',
+        totalTarget: 45,
+        bonusExp: 45,
+        moves: [
+          { name: 'Bodyweight Squat', count: 25, durationSec: 30 },
+          { name: 'Sumo Squat', count: 20, durationSec: 30 },
+        ],
+      },
+      {
+        id: 'veteran',
+        tier: 'Veteran',
+        rankTag: 'Rank B',
+        minLevel: 23,
+        requiredRank: 'B',
+        totalTarget: 65,
+        bonusExp: 85,
+        moves: [
+          { name: 'Sumo Squat', count: 25, durationSec: 30 },
+          { name: 'Bulgarian Split Squat', count: 20, durationSec: 30 },
+          { name: 'Jump Squat', count: 20, durationSec: 30 },
+        ],
+      },
+      {
+        id: 'komandan',
+        tier: 'Komandan',
+        rankTag: 'Rank A',
+        minLevel: 31,
+        requiredRank: 'A',
+        totalTarget: 100,
+        bonusExp: 145,
+        moves: [
+          { name: 'Jump Squat', count: 30, durationSec: 30 },
+          { name: 'Bulgarian Split Squat', count: 30, durationSec: 30 },
+          { name: 'Pistol Squat', count: 20, durationSec: 30 },
+          { name: 'Bodyweight Squat', count: 20, durationSec: 30 },
+        ],
+      },
+    ],
+  },
+  Lari: {
+    label: 'Lari',
+    image: './assets/lari.jpg',
+    unit: 'Meter',
+    defaultTemplateId: 'pemula',
+    templates: [
+      {
+        id: 'pemula',
+        tier: 'Pemula',
+        rankTag: 'Rank F–E',
+        minLevel: 1,
+        requiredRank: 'F',
+        totalTarget: 1000,
+        bonusExp: 22,
+        moves: [
+          { name: 'Jogging Ringan', count: 600, durationSec: 30 },
+          { name: 'Lari Santai', count: 400, durationSec: 30 },
+        ],
+      },
+      {
+        id: 'senior',
+        tier: 'Senior',
+        rankTag: 'Rank D–C',
+        minLevel: 10,
+        requiredRank: 'D',
+        totalTarget: 2500,
+        bonusExp: 48,
+        moves: [
+          { name: 'Jogging Stabil', count: 1500, durationSec: 30 },
+          { name: 'Tempo Run', count: 1000, durationSec: 30 },
+        ],
+      },
+      {
+        id: 'veteran',
+        tier: 'Veteran',
+        rankTag: 'Rank B',
+        minLevel: 23,
+        requiredRank: 'B',
+        totalTarget: 5000,
+        bonusExp: 92,
+        moves: [
+          { name: 'Tempo Run', count: 3000, durationSec: 30 },
+          { name: 'Interval Sprint', count: 1000, durationSec: 30 },
+          { name: 'Lari Stabil', count: 1000, durationSec: 30 },
+        ],
+      },
+      {
+        id: 'komandan',
+        tier: 'Komandan',
+        rankTag: 'Rank A',
+        minLevel: 31,
+        requiredRank: 'A',
+        totalTarget: 10000,
+        bonusExp: 165,
+        moves: [
+          { name: 'Long Run', count: 6000, durationSec: 30 },
+          { name: 'Tempo Run', count: 2500, durationSec: 30 },
+          { name: 'Sprint Finish', count: 1500, durationSec: 30 },
+        ],
+      },
+    ],
+  },
+  'Sit-up': {
+    label: 'Sit-up',
+    image: './assets/situp.jpg',
+    unit: 'Rep',
+    defaultTemplateId: 'pemula',
+    templates: [
+      {
+        id: 'pemula',
+        tier: 'Pemula',
+        rankTag: 'Rank F–E',
+        minLevel: 1,
+        requiredRank: 'F',
+        totalTarget: 25,
+        bonusExp: 20,
+        moves: [
+          { name: 'Crunch Dasar', count: 15, durationSec: 30 },
+          { name: 'Standard Sit-up', count: 10, durationSec: 30 },
+        ],
+      },
+      {
+        id: 'senior',
+        tier: 'Senior',
+        rankTag: 'Rank D–C',
+        minLevel: 10,
+        requiredRank: 'D',
+        totalTarget: 50,
+        bonusExp: 44,
+        moves: [
+          { name: 'Standard Sit-up', count: 20, durationSec: 30 },
+          { name: 'Bicycle Crunch', count: 15, durationSec: 30 },
+          { name: 'Russian Twist', count: 15, durationSec: 30 },
+        ],
+      },
+      {
+        id: 'veteran',
+        tier: 'Veteran',
+        rankTag: 'Rank B',
+        minLevel: 23,
+        requiredRank: 'B',
+        totalTarget: 70,
+        bonusExp: 82,
+        moves: [
+          { name: 'Bicycle Crunch', count: 25, durationSec: 30 },
+          { name: 'Leg Raise', count: 20, durationSec: 30 },
+          { name: 'Russian Twist', count: 25, durationSec: 30 },
+        ],
+      },
+      {
+        id: 'komandan',
+        tier: 'Komandan',
+        rankTag: 'Rank A',
+        minLevel: 31,
+        requiredRank: 'A',
+        totalTarget: 110,
+        bonusExp: 140,
+        moves: [
+          { name: 'Leg Raise', count: 30, durationSec: 30 },
+          { name: 'V-Up', count: 25, durationSec: 30 },
+          { name: 'Bicycle Crunch', count: 30, durationSec: 30 },
+          { name: 'Standard Sit-up', count: 25, durationSec: 30 },
+        ],
+      },
+    ],
+  },
+};
+
+/**
+ * Mengecek apakah template Fisik sudah terbuka sesuai Level/Rank pemain.
+ */
+export function isFisikTemplateUnlocked(template, userLevel) {
+  return Math.max(1, Number(userLevel) || 1) >= Number(template?.minLevel || 1);
+}
+
+/**
+ * Mengambil Bonus EXP dari template latihan fisik.
+ */
+export function calcFisikBonusExp(exerciseKey, templateId) {
+  const exercise = FISIK_CATALOG[exerciseKey];
+  if (!exercise) return 0;
+  const tpl =
+    exercise.templates.find((t) => t.id === templateId) ||
+    exercise.templates[0];
+  return tpl ? Number(tpl.bonusExp) || 0 : 0;
+}
+
+/** Format deskripsi template Fisik (kompatibel kolom description Supabase) */
+export function formatFisikTemplateDescription(template, unit) {
+  const movesText = Array.isArray(template?.moves)
+    ? template.moves.map((m) => `${m.name} ${m.count}`).join(', ')
+    : '';
+  const suffix = `Target: ${template.totalTarget} ${unit} • Bonus Repetisi: +${template.bonusExp} EXP`;
+  return movesText ? `${movesText} • ${suffix}` : suffix;
+}
+
+/** Format deskripsi standar Fisik (alias kompatibilitas) */
+export function formatFisikDescription(targetAmount, unit, bonusExp) {
+  return `Target: ${targetAmount} ${unit} • Bonus Repetisi: +${bonusExp} EXP`;
+}
+
+/**
+ * Mengekstrak metadata target repetisi, daftar gerakan, & bonus EXP dari objek workout Fisik.
+ * Mendukung field langsung (Demo Mode) maupun parsing description (Supabase tanpa migrasi).
+ */
+const EXERCISE_ANIM_CLASSES = {
+  'Push-up': 'anim-pushup',
+  Squat: 'anim-squat',
+  Lari: 'anim-lari',
+  'Jalan Kaki': 'anim-lari',
+  'Sit-up': 'anim-situp',
+};
+
+function parseMoveListFromWorkout(workout, catalogEntry, catalogKey, movesSummary, target) {
+  if (Array.isArray(workout?.moves) && workout.moves.length > 0) {
+    return workout.moves.map((m) => ({
+      name: String(m.name || catalogKey).trim(),
+      count: Math.max(0, Number(m.count) || 0),
+      durationSec: Math.max(5, Number(m.durationSec) || DEFAULT_MOVE_DURATION_SECONDS),
+    }));
+  }
+
+  if (movesSummary) {
+    const parsed = [];
+    for (const chunk of movesSummary.split(',')) {
+      const m = chunk.trim().match(/^(.+?)\s+(\d+)$/);
+      if (m) {
+        parsed.push({
+          name: m[1].trim(),
+          count: Number(m[2]),
+          durationSec: DEFAULT_MOVE_DURATION_SECONDS,
+        });
+      }
+    }
+    if (parsed.length > 0) return parsed;
+  }
+
+  if (catalogEntry && Array.isArray(catalogEntry.templates)) {
+    const titleLower = String(workout?.title || '').toLowerCase();
+    const matchedTpl = catalogEntry.templates.find(
+      (tpl) =>
+        tpl.id === workout?.template_id ||
+        titleLower.includes(`paket ${tpl.tier.toLowerCase()}`) ||
+        titleLower.includes(tpl.tier.toLowerCase())
+    );
+    if (matchedTpl && Array.isArray(matchedTpl.moves) && matchedTpl.moves.length > 0) {
+      return matchedTpl.moves.map((m) => ({
+        name: m.name,
+        count: m.count,
+        durationSec: m.durationSec || DEFAULT_MOVE_DURATION_SECONDS,
+      }));
+    }
+  }
+
+  return [
+    {
+      name: catalogKey || 'Push-up',
+      count: Math.max(0, Number(target) || 0),
+      durationSec: DEFAULT_MOVE_DURATION_SECONDS,
+    },
+  ];
+}
+
+export function parseFisikMeta(workout) {
+  if (!workout || workout.category !== 'Fisik') return null;
+
+  const titlePrefix = String(workout.title || '').split('•')[0].trim();
+  const rawKey = workout.exercise_key || titlePrefix;
+  const catalogKey = rawKey === 'Jalan Kaki' ? 'Lari' : rawKey;
+  const catalogEntry = FISIK_CATALOG[catalogKey] || null;
+  const image = catalogEntry?.image || null;
+  const animClass = EXERCISE_ANIM_CLASSES[rawKey] || EXERCISE_ANIM_CLASSES[catalogKey] || 'anim-pushup';
+
+  const desc = String(workout.description || '');
+  const movesMatch = desc.split('• Target:')[0]?.trim() || '';
+  const movesSummary = movesMatch && movesMatch !== desc.trim() ? movesMatch : '';
+
+  if (Number(workout.rep_target) > 0 && Number(workout.rep_bonus_exp) > 0) {
+    const target = Number(workout.rep_target);
+    return {
+      target,
+      unit: workout.rep_unit || 'Rep',
+      bonusExp: Number(workout.rep_bonus_exp),
+      movesSummary,
+      moves: parseMoveListFromWorkout(workout, catalogEntry, catalogKey, movesSummary, target),
+      image,
+      exerciseKey: catalogKey,
+      animClass,
+    };
+  }
+
+  const match = desc.match(/Target:\s*(\d+)\s*(Rep|Meter|Langkah)\s*•\s*Bonus Repetisi:\s*\+(\d+)\s*EXP/i);
+  if (match) {
+    const target = Number(match[1]);
+    return {
+      target,
+      unit: match[2],
+      bonusExp: Number(match[3]),
+      movesSummary,
+      moves: parseMoveListFromWorkout(workout, catalogEntry, catalogKey, movesSummary, target),
+      image,
+      exerciseKey: catalogKey,
+      animClass,
+    };
+  }
+  return null;
+}
+
+/**
+ * Menentukan gerakan aktif pada rutinitas Home Workout berdasarkan durasi berjalan.
+ * Contoh: 2 gerakan x 30 detik -> 0-29d = Gerakan 1, 30-59d = Gerakan 2, >=60d = allDone.
+ */
+export function getActiveWorkoutMove(moves, elapsedSeconds) {
+  const safeMoves = Array.isArray(moves) && moves.length > 0
+    ? moves.map((m) => ({
+        name: String(m.name || 'Push-up'),
+        count: Math.max(0, Number(m.count) || 0),
+        durationSec: Math.max(1, Number(m.durationSec) || DEFAULT_MOVE_DURATION_SECONDS),
+      }))
+    : [{ name: 'Push-up', count: 0, durationSec: DEFAULT_MOVE_DURATION_SECONDS }];
+
+  const safeElapsed = Math.max(0, Math.floor(Number(elapsedSeconds) || 0));
+  const totalMoves = safeMoves.length;
+  const totalRoutineSeconds = safeMoves.reduce((sum, m) => sum + m.durationSec, 0);
+
+  let cursor = 0;
+  for (let i = 0; i < totalMoves; i += 1) {
+    const move = safeMoves[i];
+    const startSec = cursor;
+    const endSec = cursor + move.durationSec;
+    if (safeElapsed < endSec) {
+      const stepElapsed = safeElapsed - startSec;
+      const stepRemaining = Math.max(0, move.durationSec - stepElapsed);
+      const stepPercent = Math.min(100, Math.max(0, (stepElapsed / move.durationSec) * 100));
+      return {
+        index: i,
+        move,
+        nextMove: i + 1 < totalMoves ? safeMoves[i + 1] : null,
+        stepElapsed,
+        stepRemaining,
+        stepPercent,
+        totalMoves,
+        totalRoutineSeconds,
+        allDone: false,
+      };
+    }
+    cursor = endSec;
+  }
+
+  const lastIndex = totalMoves - 1;
+  return {
+    index: lastIndex,
+    move: safeMoves[lastIndex],
+    nextMove: null,
+    stepElapsed: safeMoves[lastIndex].durationSec,
+    stepRemaining: 0,
+    stepPercent: 100,
+    totalMoves,
+    totalRoutineSeconds,
+    allDone: true,
+  };
+}
+
+/**
+ * State machine terpadu untuk perpindahan gerakan otomatis (setiap 30 detik)
+ * maupun manual ("Gerakan Berikutnya") tanpa mengubah timer real-time/EXP.
+ */
+export function computeGuidedMoveState(moves, elapsedSeconds, currentIndex = 0, stepStartElapsed = 0) {
+  const safeMoves = Array.isArray(moves) && moves.length > 0
+    ? moves.map((m) => ({
+        name: String(m.name || 'Push-up'),
+        count: Math.max(0, Number(m.count) || 0),
+        durationSec: Math.max(1, Number(m.durationSec) || DEFAULT_MOVE_DURATION_SECONDS),
+      }))
+    : [{ name: 'Push-up', count: 0, durationSec: DEFAULT_MOVE_DURATION_SECONDS }];
+
+  const totalMoves = safeMoves.length;
+  const safeElapsed = Math.max(0, Math.floor(Number(elapsedSeconds) || 0));
+  let idx = Math.max(0, Math.min(totalMoves - 1, Math.floor(Number(currentIndex) || 0)));
+  let startSec = Math.max(0, Math.min(safeElapsed, Math.floor(Number(stepStartElapsed) || 0)));
+
+  // Auto-advance saat durasi gerakan aktif habis dan masih ada gerakan berikutnya
+  while (idx < totalMoves - 1 && safeElapsed - startSec >= safeMoves[idx].durationSec) {
+    startSec += safeMoves[idx].durationSec;
+    idx += 1;
+  }
+
+  const move = safeMoves[idx];
+  const rawStepElapsed = Math.max(0, safeElapsed - startSec);
+  const allDone = idx === totalMoves - 1 && rawStepElapsed >= move.durationSec;
+  const stepElapsed = Math.min(move.durationSec, rawStepElapsed);
+  const stepRemaining = Math.max(0, move.durationSec - stepElapsed);
+  const stepPercent = Math.min(100, Math.max(0, (stepElapsed / move.durationSec) * 100));
+
+  return {
+    index: idx,
+    stepStartElapsed: startSec,
+    move,
+    nextMove: idx + 1 < totalMoves ? safeMoves[idx + 1] : null,
+    hasNextMove: idx < totalMoves - 1,
+    stepElapsed,
+    stepRemaining,
+    stepPercent,
+    totalMoves,
+    allDone,
+  };
+}
+
+/**
+ * Menghitung Level pengguna dari total EXP:
+ * Level = Math.floor(Math.sqrt(total_exp / 50)) + 1
+ */
+export function calcLevel(totalExp) {
+  const safeExp = Math.max(0, Math.floor(Number(totalExp) || 0));
+  return Math.floor(Math.sqrt(safeExp / LEVEL_EXP_DIVISOR)) + 1;
+}
+
+/** Total EXP kumulatif minimum untuk mencapai level tertentu */
+export function calcExpForLevel(level) {
+  const safeLv = Math.max(1, Math.floor(Number(level) || 1));
+  return LEVEL_EXP_DIVISOR * Math.pow(safeLv - 1, 2);
+}
+
+/** Rincian progress bar EXP menuju level berikutnya */
+export function getLevelProgress(totalExp) {
+  const currentExp = Math.max(0, Math.floor(Number(totalExp) || 0));
+  const level = calcLevel(currentExp);
+  const levelStartExp = calcExpForLevel(level);
+  const nextLevelExp = calcExpForLevel(level + 1);
+  const expInLevel = currentExp - levelStartExp;
+  const expNeeded = Math.max(1, nextLevelExp - levelStartExp);
+  const percent = Math.min(100, Math.max(0, (expInLevel / expNeeded) * 100));
+
+  return {
+    level,
+    currentExp,
+    levelStartExp,
+    nextLevelExp,
+    expInLevel,
+    expNeeded,
+    percent,
+  };
+}
+
+/**
+ * Daftar lengkap seluruh Rank RPG beserta rentang Level, EXP minimum, dan benefit.
+ */
+export const RANK_TIERS = [
+  {
+    rank: 'F',
+    label: 'Pemula',
+    minLevel: 1,
+    maxLevel: 4,
+    minExp: calcExpForLevel(1),
+    color: '#94A3B8',
+    secondary: '#64748B',
+    tier: 0,
+    stars: 1,
+    perk: 'Akses Paket Latihan Pemula',
+  },
+  {
+    rank: 'E',
+    label: 'Pemula',
+    minLevel: 5,
+    maxLevel: 9,
+    minExp: calcExpForLevel(5),
+    color: '#34D399',
+    secondary: '#059669',
+    tier: 1,
+    stars: 2,
+    perk: 'Emblem Medali Emerald Bronze',
+  },
+  {
+    rank: 'D',
+    label: 'Senior',
+    minLevel: 10,
+    maxLevel: 15,
+    minExp: calcExpForLevel(10),
+    color: '#38BDF8',
+    secondary: '#0284C7',
+    tier: 2,
+    stars: 3,
+    perk: 'Membuka Paket Fisik Senior',
+  },
+  {
+    rank: 'C',
+    label: 'Senior',
+    minLevel: 16,
+    maxLevel: 22,
+    minExp: calcExpForLevel(16),
+    color: '#818CF8',
+    secondary: '#4F46E5',
+    tier: 3,
+    stars: 4,
+    perk: 'Emblem Medali Royal Indigo',
+  },
+  {
+    rank: 'B',
+    label: 'Veteran',
+    minLevel: 23,
+    maxLevel: 30,
+    minExp: calcExpForLevel(23),
+    color: '#FBBF24',
+    secondary: '#D97706',
+    tier: 4,
+    stars: 5,
+    perk: 'Membuka Paket Fisik Veteran',
+  },
+  {
+    rank: 'A',
+    label: 'Komandan',
+    minLevel: 31,
+    maxLevel: null,
+    minExp: calcExpForLevel(31),
+    color: '#F43F5E',
+    secondary: '#F59E0B',
+    tier: 5,
+    stars: 6,
+    perk: 'Membuka Paket Fisik Komandan',
+  },
+];
+
+/**
+ * Pemetaan Level ke Rank & Label Gelar (Sesuai Spesifikasi Master Prompt):
+ * - Level 1–4   : Rank F (Pemula)
+ * - Level 5–9   : Rank E (Pemula)
+ * - Level 10–15 : Rank D (Senior)
+ * - Level 16–22 : Rank C (Senior)
+ * - Level 23–30 : Rank B (Veteran)
+ * - Level 31+   : Rank A (Komandan)
+ */
+export function getRankInfo(level) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  for (let i = RANK_TIERS.length - 1; i >= 0; i -= 1) {
+    if (lv >= RANK_TIERS[i].minLevel) return RANK_TIERS[i];
+  }
+  return RANK_TIERS[0];
+}
+
+/** Format durasi ringkas untuk statistik & leaderboard (contoh: "14j 32m") */
+export function formatDurationCompact(totalSeconds) {
+  const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const hours = Math.floor(sec / 3600);
+  const minutes = Math.floor((sec % 3600) / 60);
+  const remSec = sec % 60;
+
+  if (hours > 0) return `${hours}j ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${remSec}d`;
+  return `${remSec}d`;
+}
+
+/** Format jam-menit ringkas untuk kartu total waktu ("0j 0m") */
+export function formatHoursMinutes(totalSeconds) {
+  const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const hours = Math.floor(sec / 3600);
+  const minutes = Math.floor((sec % 3600) / 60);
+  return `${hours}j ${minutes}m`;
+}
+
+/** Format timer digital real-time (HH:MM:SS) */
+export function formatTimerClock(totalSeconds) {
+  const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+  const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return `${h}:${m}:${s}`;
+}
+
+/** Format tanggal & waktu Indonesia (contoh: "1 Jan 2027, 05:10 WIB") */
+export function formatDateTimeID(isoString) {
+  if (!isoString) return '-';
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '-';
+
+  const datePart = new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
+
+  const timePart = new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+    .format(date)
+    .replace('.', ':');
+
+  return `${datePart}, ${timePart} WIB`;
+}
+
+/** Sanitasi URL avatar untuk mencegah skema berbahaya (hanya izinkan https/http/data:image) */
+export function sanitizeAvatarUrl(url) {
+  if (!url || typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) return trimmed;
+  if (/^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i.test(trimmed)) return trimmed;
+  return '';
+}
+
+/** State global reaktif aplikasi */
+export const store = {
+  mode: 'supabase', // 'supabase' | 'demo'
+  theme: 'dark',
+  user: null,
+  profile: null,
+  workouts: [],
+  sessions: [],
+  leaderboard: [],
+  activeTab: 'level',
+  selectedWorkoutId: null,
+  demoOpponents: [],
+  demoOpponentSessions: {},
+};
+
+/** Helper membuat timestamp ISO mundur beberapa hari/jam dari sekarang */
+function hoursAgoISO(hoursAgo) {
+  return new Date(Date.now() - hoursAgo * 3600 * 1000).toISOString();
+}
+
+/**
+ * Data demo awal:
+ * Pemain demo dimulai dengan 0 sesi agar tampilan Onboarding pertama kali
+ * ("Mulai LevelUP Dirimu Sekarang!") dapat langsung diuji, sementara
+ * Leaderboard sudah berisi rival yang realistis untuk diuji detail modalnya.
+ */
+function createInitialDemoState() {
+  const playerId = 'demo-user-me';
+  const opponents = [
+    {
+      id: 'demo-rival-1',
+      full_name: 'Aria Wijaya',
+      avatar_url: null,
+      birth_year: 1999,
+      total_exp: 46200,
+      total_duration_seconds: 277200,
+    },
+    {
+      id: 'demo-rival-2',
+      full_name: 'Nadia Kusuma',
+      avatar_url: null,
+      birth_year: 2001,
+      total_exp: 26800,
+      total_duration_seconds: 160800,
+    },
+    {
+      id: 'demo-rival-3',
+      full_name: 'Bima Saputra',
+      avatar_url: null,
+      birth_year: 2003,
+      total_exp: 14100,
+      total_duration_seconds: 84600,
+    },
+    {
+      id: 'demo-rival-4',
+      full_name: 'Salsa Maharani',
+      avatar_url: null,
+      birth_year: 2004,
+      total_exp: 6450,
+      total_duration_seconds: 38700,
+    },
+    {
+      id: 'demo-rival-5',
+      full_name: 'Dimas Pratama',
+      avatar_url: null,
+      birth_year: 2002,
+      total_exp: 1850,
+      total_duration_seconds: 11100,
+    },
+  ];
+
+  const opponentSessions = {
+    'demo-rival-1': [
+      {
+        id: 'ds-101',
+        user_id: 'demo-rival-1',
+        title: 'Long Run Half Marathon Prep',
+        category: 'Fisik',
+        description: 'Pace stabil zona 2, fokus pernapasan.',
+        duration_seconds: 5400,
+        exp_earned: 900,
+        completed_at: hoursAgoISO(6),
+      },
+      {
+        id: 'ds-102',
+        user_id: 'demo-rival-1',
+        title: 'System Design & Arsitektur Backend',
+        category: 'IQ',
+        description: 'Catatan database sharding dan caching.',
+        duration_seconds: 3600,
+        exp_earned: 600,
+        completed_at: hoursAgoISO(24),
+      },
+    ],
+    'demo-rival-2': [
+      {
+        id: 'ds-201',
+        user_id: 'demo-rival-2',
+        title: 'Belajar Algoritma Graf & DP',
+        category: 'IQ',
+        description: 'Menyelesaikan 4 soal latihan LeetCode Medium.',
+        duration_seconds: 4200,
+        exp_earned: 700,
+        completed_at: hoursAgoISO(10),
+      },
+      {
+        id: 'ds-202',
+        user_id: 'demo-rival-2',
+        title: 'Upper Body Strength Gym',
+        category: 'Fisik',
+        description: 'Pull-up, bench press, dan core training.',
+        duration_seconds: 2700,
+        exp_earned: 450,
+        completed_at: hoursAgoISO(32),
+      },
+    ],
+    'demo-rival-3': [
+      {
+        id: 'ds-301',
+        user_id: 'demo-rival-3',
+        title: 'Interval Sprint 8x400m',
+        category: 'Fisik',
+        description: 'Rest 90 detik antar set.',
+        duration_seconds: 2100,
+        exp_earned: 350,
+        completed_at: hoursAgoISO(15),
+      },
+      {
+        id: 'ds-302',
+        user_id: 'demo-rival-3',
+        title: 'Membaca Buku Atomic Habits',
+        category: 'IQ',
+        description: 'Bab 5–7 tentang habit stacking.',
+        duration_seconds: 1800,
+        exp_earned: 300,
+        completed_at: hoursAgoISO(40),
+      },
+    ],
+    'demo-rival-4': [
+      {
+        id: 'ds-401',
+        user_id: 'demo-rival-4',
+        title: 'Belajar Bahasa Jepang JLPT N4',
+        category: 'IQ',
+        description: 'Review kanji dan listening 30 menit.',
+        duration_seconds: 2400,
+        exp_earned: 400,
+        completed_at: hoursAgoISO(18),
+      },
+    ],
+    'demo-rival-5': [
+      {
+        id: 'ds-501',
+        user_id: 'demo-rival-5',
+        title: 'Jogging Sore Keliling Komplek',
+        category: 'Fisik',
+        description: 'Pemanasan ringan untuk konsistensi harian.',
+        duration_seconds: 1500,
+        exp_earned: 250,
+        completed_at: hoursAgoISO(20),
+      },
+    ],
+  };
+
+  return {
+    user: { id: playerId, email: 'demo@levelup.app' },
+    profile: {
+      id: playerId,
+      full_name: 'Explorer Baru',
+      avatar_url: null,
+      birth_year: 2004,
+      total_exp: 0,
+      total_duration_seconds: 0,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+    workouts: [],
+    sessions: [],
+    opponents,
+    opponentSessions,
+  };
+}
+
+/** Muat state Demo Mode dari localStorage (atau buat baru jika kosong) */
+export function loadDemoState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.demoState);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.profile && parsed.user) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Abaikan jika JSON rusak
+  }
+  const fresh = createInitialDemoState();
+  saveDemoState(fresh);
+  return fresh;
+}
+
+/** Simpan perubahan Demo Mode ke localStorage */
+export function saveDemoState(overrideState = null) {
+  const payload = overrideState || {
+    user: store.user,
+    profile: store.profile,
+    workouts: store.workouts,
+    sessions: store.sessions,
+    opponents: store.demoOpponents,
+    opponentSessions: store.demoOpponentSessions,
+  };
+  try {
+    localStorage.setItem(STORAGE_KEYS.demoState, JSON.stringify(payload));
+  } catch {
+    // Kuota localStorage penuh (misal foto besar), tidak menghentikan aplikasi
+  }
+}

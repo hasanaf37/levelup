@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark-slate" data-mode="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0F172A">
+  <meta name="description" content="LevelUP — Aplikasi mobile-first pelacak latihan Fisik & IQ harian dengan gamifikasi RPG real-time.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>LevelUP — RPG Self-Improvement Tracker</title>
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="apple-touch-icon" href="./assets/icon.svg">
+
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="./css/variables.css">
+  <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="./css/animations.css">
+
+  <!-- ES Module Import Map: Three.js & Supabase JS via jsDelivr -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "@supabase/supabase-js": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/+esm"
+      }
+    }
+  </script>
+
+  <!-- Chart.js & Lucide Icons -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+</head>
+<body>
+  <!-- ===================================================================== -->
+  <!-- AUTH SCREEN (LOGIN / REGISTER / DEMO MODE)                            -->
+  <!-- ===================================================================== -->
+  <section id="authScreen" class="auth-screen hidden" aria-label="Autentikasi LevelUP">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="auth-logo">
+          <i data-lucide="zap"></i>
+        </div>
+        <h1 class="auth-title">LevelUP</h1>
+        <p class="auth-subtitle">Ubah waktu latihan Fisik &amp; IQ menjadi EXP, Level, dan Rank nyata.</p>
+      </div>
+
+      <div id="authConfigNotice" class="auth-notice hidden">
+        Supabase belum dikonfigurasi pada <strong>js/supabaseClient.js</strong>. Anda tetap dapat mencoba seluruh fitur lewat <strong>Mode Demo Lokal</strong>.
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab-btn active" data-auth-mode="login" role="tab" aria-selected="true">Masuk</button>
+        <button type="button" class="auth-tab-btn" data-auth-mode="register" role="tab" aria-selected="false">Daftar</button>
+      </div>
+
+      <form id="authForm" class="form-stack" novalidate>
+        <div id="authNameGroup" class="form-group hidden">
+          <label for="authFullName" class="form-label">Nama Tampilan</label>
+          <input id="authFullName" type="text" class="form-input" placeholder="Contoh: Raka Pratama" maxlength="40" autocomplete="name">
+        </div>
+
+        <div class="form-group">
+          <label for="authEmail" class="form-label">Email</label>
+          <input id="authEmail" type="email" class="form-input" placeholder="nama@email.com" required autocomplete="email">
+        </div>
+
+        <div class="form-group">
+          <label for="authPassword" class="form-label">Password</label>
+          <input id="authPassword" type="password" class="form-input" placeholder="Minimal 6 karakter" minlength="6" required autocomplete="current-password">
+        </div>
+
+        <p id="authError" class="form-error hidden" role="alert"></p>
+
+        <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-full">
+          <i data-lucide="log-in"></i>
+          <span>Masuk ke LevelUP</span>
+        </button>
+      </form>
+
+      <div class="auth-divider">atau</div>
+
+      <button type="button" id="demoModeBtn" class="btn btn-secondary btn-full">
+        <i data-lucide="sparkles"></i>
+        <span>Coba Mode Demo</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN MOBILE-FIRST APP SHELL                                           -->
+  <!-- ===================================================================== -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- Sticky Header: Tanggal Lengkap + Jam Real-Time WIB + Theme Toggle -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <i data-lucide="zap"></i>
+        </div>
+        <div class="header-clock">
+          <span id="clockDate" class="clock-date">Memuat tanggal...</span>
+          <div class="clock-time-row">
+            <span id="clockTime" class="clock-time">00:00:00 WIB</span>
+            <span id="modeBadge" class="mode-pill hidden">Demo</span>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" id="headerThemeBtn" class="icon-btn" aria-label="Pilih tema warna" title="Pilih Tema Warna">
+        <i id="headerThemeIcon" data-lucide="palette"></i>
+      </button>
+    </header>
+
+    <!-- Main Content Views -->
+    <main class="app-main">
+      <!-- ==================== TAB 1: RANK (LEADERBOARD) ==================== -->
+      <section id="tab-rank" class="tab-view" aria-label="Leaderboard Rank Global">
+        <div class="section-heading">
+          <div>
+            <h2 class="section-title"><i data-lucide="trophy"></i> Papan Peringkat</h2>
+            <p class="section-subtitle">Urut berdasarkan total waktu latihan nyata</p>
+          </div>
+          <button type="button" id="refreshLeaderboardBtn" class="icon-btn" aria-label="Muat ulang leaderboard" title="Muat Ulang">
+            <i data-lucide="refresh-cw"></i>
+          </button>
+        </div>
+
+        <div id="leaderboardSkeleton" class="leaderboard-list hidden" aria-hidden="true">
+          <div class="skeleton" style="height: 112px;"></div>
+          <div class="skeleton" style="height: 68px;"></div>
+          <div class="skeleton" style="height: 68px;"></div>
+          <div class="skeleton" style="height: 68px;"></div>
+        </div>
+
+        <div id="podiumGrid" class="podium-grid"></div>
+        <div id="leaderboardList" class="leaderboard-list"></div>
+
+        <div id="leaderboardEmpty" class="card empty-state hidden">
+          <div class="empty-state-icon"><i data-lucide="users"></i></div>
+          <h3 class="empty-state-title">Belum Ada Data Player</h3>
+          <p class="empty-state-desc">Mulai latihan pertamamu untuk tampil di puncak papan peringkat.</p>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: PROGRESS (TIMER) ====================== -->
+      <section id="tab-progress" class="tab-view" aria-label="Progress Timer Latihan">
+        <div class="section-heading">
+          <div>
+            <h2 class="section-title"><i data-lucide="timer"></i> Progress Latihan</h2>
+            <p class="section-subtitle">Konversi waktu nyata menjadi EXP (1 menit = 10 EXP)</p>
+          </div>
+        </div>
+
+        <!-- Tampilan Awal Progress: Daftar Latihan yang Dibuat di Tab Latihan -->
+        <div id="progressListView" class="form-stack hidden">
+          <div class="progress-list-bar">
+            <span id="progressListCount" class="badge badge-rank">0 latihan siap</span>
+            <button type="button" id="progressAddNewBtn" class="btn btn-secondary btn-compact">
+              <i data-lucide="plus"></i>
+              <span>Buat Baru</span>
+            </button>
+          </div>
+          <div id="progressWorkoutList" class="progress-workout-list" aria-label="Daftar latihan siap dimulai"></div>
+        </div>
+
+        <!-- Empty State if no workout selected -->
+        <div id="progressEmpty" class="card empty-state hidden">
+          <div class="empty-state-icon"><i data-lucide="dumbbell"></i></div>
+          <h3 class="empty-state-title">Belum Ada Latihan Siap Dijalankan</h3>
+          <p class="empty-state-desc">Buat aktivitas Fisik atau IQ terlebih dahulu di tab Latihan untuk mulai mengumpulkan EXP.</p>
+          <button type="button" id="progressGoLatihanBtn" class="btn btn-primary">
+            <i data-lucide="plus"></i>
+            <span>Buat Latihan Baru</span>
+          </button>
+        </div>
+
+        <!-- Timer Stage Card -->
+        <div id="progressTimerCard" class="card timer-stage-card hidden">
+          <div class="timer-stage-topbar">
+            <button type="button" id="progressBackToListBtn" class="back-list-btn">
+              <i data-lucide="arrow-left"></i>
+              <span>Daftar Latihan</span>
+            </button>
+            <span id="timerCategoryBadge" class="badge badge-fisik">Fisik</span>
+          </div>
+
+          <div class="timer-workout-header">
+            <h3 id="timerWorkoutTitle" class="timer-workout-title">Nama Latihan</h3>
+            <p id="timerWorkoutDesc" class="timer-workout-desc">Catatan target latihan</p>
+            <div id="antiCheatPill" class="anti-cheat-pill">
+              <span class="anti-cheat-dot"></span>
+              <span id="antiCheatText">Siaga Anti-Cheat</span>
+            </div>
+          </div>
+
+          <div id="timerFisikTargetBox" class="fisik-target-box hidden">
+            <div id="timerExerciseVisual" class="timer-exercise-visual hw-stage hidden">
+              <div id="timerExerciseSvgHost" class="timer-exercise-svg-host" role="img" aria-label="Animasi gerakan latihan"></div>
+              <span class="exercise-energy-ring" aria-hidden="true"></span>
+              <span id="timerMoveStepBadge" class="hw-step-badge">GERAKAN 1/2</span>
+              <span id="timerMoveCountdownBadge" class="hw-countdown-badge">00:30</span>
+              <span id="timerExerciseMotionTag" class="exercise-motion-tag hidden">LIVE</span>
+            </div>
+
+            <div class="hw-active-move-bar">
+              <div class="hw-active-move-info">
+                <span class="fisik-target-label">GERAKAN AKTIF</span>
+                <strong id="timerActiveMoveName" class="hw-active-move-name">Knee Push-up</strong>
+                <span id="timerActiveMoveMeta" class="hw-active-move-meta">10 Rep • Berikutnya: Incline Push-up</span>
+              </div>
+              <span id="timerFisikTargetText" class="hw-total-pill">20 Rep • +20 EXP</span>
+            </div>
+
+            <div class="hw-step-progress-track" aria-hidden="true">
+              <div id="timerMoveProgressFill" class="hw-step-progress-fill"></div>
+            </div>
+
+            <div id="timerMovePlaylist" class="hw-move-playlist" role="list" aria-label="Urutan gerakan latihan"></div>
+
+            <div id="timerRepsStatus" class="rep-check-status pending" role="status" aria-live="polite">
+              <span class="rep-check-indicator"><i id="timerRepsStatusIcon" data-lucide="clock"></i></span>
+              <span id="timerRepsStatusLabel" class="rep-check-label">Target Repetisi (Auto ceklis di 01:00)</span>
+              <span id="timerRepsBonusBadge" class="badge badge-rank">+20 EXP</span>
+            </div>
+          </div>
+
+          <div class="timer-ring-stage">
+            <div id="progressRingCanvasWrap" class="timer-ring-canvas-wrap">
+              <div id="progressRingFallback" class="timer-ring-fallback hidden"></div>
+            </div>
+            <div class="timer-readout">
+              <span id="timerDisplay" class="timer-digits">00:00:00</span>
+              <span id="timerLiveExp" class="timer-exp-live">+0 EXP</span>
+              <span id="timerBonusHint" class="timer-bonus-hint hidden">+0 Bonus Rep</span>
+              <span id="timerStateLabel" class="timer-status-text">Siap Dimulai</span>
+            </div>
+          </div>
+
+          <div class="timer-controls">
+            <button type="button" id="timerToggleBtn" class="btn btn-primary" data-mode="start">
+              <i data-lucide="play"></i>
+              <span>Mulai</span>
+            </button>
+            <button type="button" id="timerSurrenderBtn" class="btn btn-danger-outline" disabled>
+              <i data-lucide="flag"></i>
+              <span>Menyerah</span>
+            </button>
+            <button type="button" id="timerCompleteBtn" class="btn btn-success btn-span-2" disabled>
+              <i data-lucide="check-circle-2"></i>
+              <span>Selesaikan Latihan</span>
+            </button>
+          </div>
+
+          <p class="timer-note">
+            Minimal durasi valid <strong>10 detik</strong>. Bonus repetisi Fisik otomatis tervalidasi (<strong>auto ceklis</strong>) setelah durasi mencapai <strong>1 menit</strong>. Timer otomatis dijeda jika Anda keluar dari aplikasi.
+          </p>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: LEVEL (DEFAULT HOME) ================== -->
+      <section id="tab-level" class="tab-view active" aria-label="Status Level dan Statistik">
+        <!-- First-Time Onboarding Card -->
+        <div id="onboardingBanner" class="onboarding-banner hidden">
+          <span class="onboarding-tag">
+            <i data-lucide="sparkles"></i>
+            <span>Petualangan Dimulai</span>
+          </span>
+          <h2 class="onboarding-title">Mulai LevelUP Dirimu Sekarang!</h2>
+          <p class="onboarding-desc">Catat sesi latihan Fisik atau IQ pertamamu dan lihat EXP, Level, serta 3D Emblem Rank milikmu berkembang.</p>
+          <button type="button" id="onboardingCtaBtn" class="btn btn-primary btn-full">
+            <i data-lucide="rocket"></i>
+            <span>Buat Latihan Pertamaku</span>
+          </button>
+        </div>
+
+        <!-- Rank Hero & 3D Emblem -->
+        <div id="rankHeroCard" class="card rank-hero-card">
+          <div class="rank-hero-glow"></div>
+
+          <div id="rankCanvasWrap" class="rank-canvas-wrap" aria-label="Emblem 3D Rank interaktif">
+            <div id="rank3dFallback" class="rank-3d-fallback hidden">F</div>
+            <span class="rank-canvas-hint">Geser untuk putar 3D</span>
+          </div>
+
+          <div class="rank-meta">
+            <p class="player-greeting">Halo, <strong id="heroPlayerName">Player Baru</strong></p>
+            <div class="rank-badge-row">
+              <button type="button" id="heroRankPill" class="rank-letter-pill rank-pill-btn" aria-label="Lihat daftar semua Rank dan syarat EXP" title="Ketuk untuk lihat daftar Rank">
+                <span id="heroRankPillText">Rank F (Pemula)</span>
+                <i data-lucide="chevron-right"></i>
+              </button>
+              <span id="heroLevelPill" class="level-number-pill">LV 1</span>
+            </div>
+
+            <div class="exp-progress-box">
+              <div class="exp-progress-labels">
+                <span>Progress EXP ke LV <strong id="heroNextLevel">2</strong></span>
+                <span><strong id="heroExpProgressText">0 / 50 EXP</strong></span>
+              </div>
+              <div class="exp-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="heroExpProgressBarTrack">
+                <div id="heroExpBarFill" class="exp-bar-fill"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2x2 Stats Grid -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon-row">
+              <span class="stat-label">Total Waktu</span>
+              <span class="stat-icon"><i data-lucide="clock"></i></span>
+            </div>
+            <span id="statTotalTime" class="stat-value">0j 0m</span>
+            <span class="stat-note">Durasi latihan tervalidasi</span>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon-row">
+              <span class="stat-label">Total EXP</span>
+              <span class="stat-icon amber"><i data-lucide="zap"></i></span>
+            </div>
+            <span id="statTotalExp" class="stat-value">0</span>
+            <span class="stat-note">1 menit = 10 EXP</span>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon-row">
+              <span class="stat-label">Sesi Selesai</span>
+              <span class="stat-icon green"><i data-lucide="check-circle"></i></span>
+            </div>
+            <span id="statTotalSessions" class="stat-value">0</span>
+            <span class="stat-note">Total aktivitas tercatat</span>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon-row">
+              <span class="stat-label">Rasio Fokus</span>
+              <span class="stat-icon indigo"><i data-lucide="scale"></i></span>
+            </div>
+            <span id="statFocusRatio" class="stat-value">0% / 0%</span>
+            <span class="stat-note">Fisik vs IQ</span>
+          </div>
+        </div>
+
+        <!-- Chart 1: 7-Day Activity Trend -->
+        <div class="card chart-card">
+          <div class="section-heading">
+            <div>
+              <h3 class="section-title"><i data-lucide="bar-chart-3"></i> Tren 7 Hari Terakhir</h3>
+              <p class="section-subtitle">Perolehan EXP harian dari sesi selesai</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="trendChart"></canvas>
+            <div id="trendChartEmpty" class="chart-empty hidden">
+              <i data-lucide="activity"></i>
+              <span>Belum ada data 7 hari terakhir. Selesaikan sesi latihan untuk melihat grafik!</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chart 2: Fisik vs IQ Ratio -->
+        <div class="card chart-card">
+          <div class="section-heading">
+            <div>
+              <h3 class="section-title"><i data-lucide="pie-chart"></i> Fokus Fisik vs IQ</h3>
+              <p class="section-subtitle">Persentase durasi latihan per kategori</p>
+            </div>
+          </div>
+          <div class="chart-wrap chart-wrap-doughnut">
+            <canvas id="ratioChart"></canvas>
+            <div id="ratioChartEmpty" class="chart-empty hidden">
+              <i data-lucide="pie-chart"></i>
+              <span>Perbandingan Fisik &amp; IQ akan muncul setelah sesi pertamamu selesai.</span>
+            </div>
+          </div>
+          <div class="ratio-legend">
+            <span><span class="ratio-dot" style="background: var(--color-fisik);"></span>Fisik: <strong id="legendFisikPct">0%</strong></span>
+            <span><span class="ratio-dot" style="background: var(--color-iq);"></span>IQ: <strong id="legendIqPct">0%</strong></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: LATIHAN (2 CARD KIRI-KANAN) ========== -->
+      <section id="tab-latihan" class="tab-view" aria-label="Buat Latihan Baru">
+        <div class="section-heading">
+          <div>
+            <h2 class="section-title section-title-hero"><i data-lucide="zap"></i> Pilih Kategori Latihan</h2>
+            <p class="section-subtitle">Pilih kartu Fisik atau IQ untuk memulai latihan</p>
+          </div>
+        </div>
+
+        <!-- 2 Card Kiri-Kanan: Fisik & IQ (Hero Visual Utama) -->
+        <div class="category-launch-grid" role="group" aria-label="Kategori latihan">
+          <button type="button" id="chooseFisikCard" class="launch-card fisik" data-launch="Fisik" aria-pressed="false">
+            <span class="launch-card-orb fisik"><i data-lucide="dumbbell"></i></span>
+            <span class="launch-card-title">Fisik</span>
+            <span class="launch-card-desc">Push-up, Squat, Lari, Sit-up</span>
+            <span class="launch-card-cta">
+              <span>Pilih Fisik</span>
+              <i data-lucide="arrow-right"></i>
+            </span>
+          </button>
+
+          <button type="button" id="chooseIqCard" class="launch-card iq" data-launch="IQ" aria-pressed="false">
+            <span class="launch-card-orb iq"><i data-lucide="brain"></i></span>
+            <span class="launch-card-title">IQ</span>
+            <span class="launch-card-desc">Belajar, membaca, coding, riset</span>
+            <span class="launch-card-cta">
+              <span>Pilih IQ</span>
+              <i data-lucide="arrow-right"></i>
+            </span>
+          </button>
+        </div>
+
+        <p id="latihanPickHint" class="latihan-pick-hint">
+          Ketuk kartu <strong>Fisik</strong> atau <strong>IQ</strong> di atas untuk membuka pilihan latihan.
+        </p>
+
+        <!-- CARD LATIHAN FISIK (TERBUKA SAAT KLIK KARTU FISIK) -->
+        <form id="fisikForm" class="card card-fisik form-stack hidden" novalidate>
+          <div class="card-category-head">
+            <span class="card-category-icon fisik"><i data-lucide="dumbbell"></i></span>
+            <div>
+              <h3 class="card-category-title">Latihan Fisik</h3>
+              <p class="section-subtitle">Pilih gerakan lalu pilih template level siap pakai</p>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">
+              <span>1. Pilih Gerakan Fisik</span>
+              <span class="form-hint">Pilih 1</span>
+            </span>
+            <div class="fisik-options-grid" role="radiogroup" aria-label="Pilihan latihan fisik">
+              <button type="button" class="fisik-option-card selected" data-fisik="Push-up" role="radio" aria-checked="true">
+                <div class="fisik-option-media">
+                  <img src="./assets/pushup.jpg" alt="Ilustrasi gerakan Push-up" loading="lazy">
+                </div>
+                <span class="fisik-option-title">Push-up</span>
+                <span class="fisik-option-desc">Otot dada, bahu &amp; lengan</span>
+              </button>
+              <button type="button" class="fisik-option-card" data-fisik="Squat" role="radio" aria-checked="false">
+                <div class="fisik-option-media">
+                  <img src="./assets/squat.jpg" alt="Ilustrasi gerakan Squat" loading="lazy">
+                </div>
+                <span class="fisik-option-title">Squat</span>
+                <span class="fisik-option-desc">Otot kaki &amp; paha</span>
+              </button>
+              <button type="button" class="fisik-option-card" data-fisik="Lari" role="radio" aria-checked="false">
+                <div class="fisik-option-media">
+                  <img src="./assets/lari.jpg" alt="Ilustrasi gerakan Lari" loading="lazy">
+                </div>
+                <span class="fisik-option-title">Lari</span>
+                <span class="fisik-option-desc">Kardio, pace &amp; daya tahan</span>
+              </button>
+              <button type="button" class="fisik-option-card" data-fisik="Sit-up" role="radio" aria-checked="false">
+                <div class="fisik-option-media">
+                  <img src="./assets/situp.jpg" alt="Ilustrasi gerakan Sit-up" loading="lazy">
+                </div>
+                <span class="fisik-option-title">Sit-up</span>
+                <span class="fisik-option-desc">Otot perut &amp; core</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">
+              <span id="fisikTemplatesLabel">2. Pilih Template Push-up</span>
+              <span class="form-hint">Pemula – Komandan</span>
+            </span>
+            <div id="fisikTemplatesGrid" class="template-list" role="radiogroup" aria-label="Template level latihan fisik"></div>
+          </div>
+
+          <div id="fisikExpPreview" class="exp-preview-card">
+            <div class="exp-preview-head">
+              <div class="exp-preview-identity">
+                <img id="fisikPreviewImg" class="fisik-thumb" src="./assets/pushup.jpg" alt="Preview Push-up">
+                <span id="fisikPreviewSummary" class="exp-preview-title">Push-up • Paket Pemula</span>
+              </div>
+              <span id="fisikPreviewTarget" class="badge badge-fisik">20 Rep</span>
+            </div>
+            <div id="fisikPreviewSequence" class="move-sequence-preview" aria-label="Urutan gerakan otomatis"></div>
+            <div class="exp-preview-grid">
+              <div class="exp-preview-stat">
+                <span class="exp-preview-label">Bonus Complete Repetisi</span>
+                <span id="fisikBonusExpValue" class="exp-preview-value bonus">+20 EXP</span>
+              </div>
+              <div class="exp-preview-stat">
+                <span class="exp-preview-label">EXP Waktu Latihan</span>
+                <span class="exp-preview-value">10 EXP / mnt</span>
+              </div>
+            </div>
+          </div>
+
+          <span id="fisikOptionError" class="form-error hidden"></span>
+
+          <button type="submit" id="saveFisikBtn" class="btn btn-primary btn-full">
+            <i data-lucide="play-circle"></i>
+            <span>Simpan &amp; Mulai Latihan Fisik</span>
+          </button>
+        </form>
+
+        <!-- CARD LATIHAN IQ (TERBUKA SAAT KLIK KARTU IQ) -->
+        <form id="iqForm" class="card card-iq form-stack hidden" novalidate>
+          <div class="card-category-head">
+            <span class="card-category-icon iq"><i data-lucide="brain"></i></span>
+            <div>
+              <h3 class="card-category-title">Latihan IQ</h3>
+              <p class="section-subtitle">Belajar, membaca, coding, atau riset (10 EXP / menit)</p>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="workoutTitle" class="form-label">
+              <span>Nama Latihan</span>
+              <span class="form-hint">Wajib diisi</span>
+            </label>
+            <input id="workoutTitle" type="text" class="form-input" placeholder="Contoh: Belajar Struktur Data atau Membaca Buku" maxlength="80">
+            <span id="workoutTitleError" class="form-error hidden"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="workoutDesc" class="form-label">
+              <span>Keterangan / Target</span>
+              <span class="form-hint">Opsional</span>
+            </label>
+            <textarea id="workoutDesc" class="form-textarea" placeholder="Contoh: Selesaikan Modul 3 atau ringkas 2 bab" maxlength="240"></textarea>
+          </div>
+
+          <button type="submit" id="saveIqBtn" class="btn btn-iq btn-full">
+            <i data-lucide="play-circle"></i>
+            <span>Simpan &amp; Mulai Latihan IQ</span>
+          </button>
+        </form>
+
+        <!-- History Latihan (Riwayat Tanggal, EXP & Status) -->
+        <div class="card history-card-secondary form-stack">
+          <div class="section-heading">
+            <h3 class="section-title"><i data-lucide="history"></i> History Latihan</h3>
+            <span id="historySessionCount" class="badge badge-rank">0 sesi</span>
+          </div>
+
+          <div id="workoutHistoryList" class="history-list" aria-label="Riwayat latihan"></div>
+          <p id="workoutHistoryEmpty" class="section-subtitle">Belum ada riwayat latihan. Selesaikan latihan di tab Progress untuk melihat history.</p>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: PROFIL (SETTINGS) ===================== -->
+      <section id="tab-profil" class="tab-view" aria-label="Profil dan Pengaturan">
+        <div class="card profile-hero">
+          <input id="avatarFileInput" type="file" accept="image/*" class="sr-only">
+          <button type="button" id="avatarPickerBtn" class="avatar-picker-btn" aria-label="Ubah foto profil dari galeri">
+            <div id="profileAvatarInner" class="avatar-picker-inner">P</div>
+            <span class="avatar-camera-badge"><i data-lucide="camera"></i></span>
+          </button>
+          <div>
+            <h2 id="profileDisplayName" class="section-title" style="justify-content: center;">Player Baru</h2>
+            <p id="profileEmail" class="section-subtitle">player@levelup.app</p>
+          </div>
+          <span id="profileRankBadge" class="badge badge-rank">Rank F • Pemula • LV 1</span>
+          <p class="form-hint">Ketuk foto untuk unggah dari galeri (maks. 2 MB)</p>
+        </div>
+
+        <form id="profileForm" class="card form-stack" novalidate>
+          <div class="form-group">
+            <label for="profileNameInput" class="form-label">Nama Pengguna</label>
+            <input id="profileNameInput" type="text" class="form-input" placeholder="Nama tampilan di Leaderboard" maxlength="40" required>
+            <span id="profileNameError" class="form-error hidden"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="profileBirthYearInput" class="form-label">
+              <span>Tahun Lahir</span>
+              <span class="form-hint">1920 – 2025</span>
+            </label>
+            <input id="profileBirthYearInput" type="number" class="form-input" placeholder="Contoh: 2004" min="1920" max="2025" inputmode="numeric">
+            <span id="profileAgeDisplay" class="age-display hidden">Usia: - Tahun</span>
+            <span id="profileBirthYearError" class="form-error hidden"></span>
+          </div>
+
+          <button type="submit" id="saveProfileBtn" class="btn btn-primary btn-full">
+            <i data-lucide="save"></i>
+            <span>Simpan Perubahan</span>
+          </button>
+        </form>
+
+        <div class="card form-stack">
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Tema Warna</span>
+              <span id="themeModeText" class="setting-desc">Slate Cyan (Gelap • Cyan + Indigo)</span>
+            </div>
+            <button type="button" id="profileThemeBtn" class="btn btn-secondary btn-compact" aria-label="Pilih tema warna">
+              <i data-lucide="palette"></i>
+              <span>Pilih</span>
+            </button>
+          </div>
+
+          <button type="button" id="logoutBtn" class="btn btn-danger-outline btn-full">
+            <i data-lucide="log-out"></i>
+            <span>Keluar (Logout)</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Fixed 5-Tab Bottom Navigation (Mandatory Order: Rank, Progress, Level, Latihan, Profil) -->
+    <nav class="bottom-nav" aria-label="Navigasi utama">
+      <button type="button" class="nav-item" data-tab="rank" aria-current="false">
+        <i data-lucide="trophy"></i>
+        <span>Rank</span>
+      </button>
+
+      <button type="button" class="nav-item" data-tab="progress" aria-current="false">
+        <i data-lucide="timer"></i>
+        <span>Progress</span>
+      </button>
+
+      <button type="button" class="nav-item nav-item-center active" data-tab="level" aria-current="page">
+        <span class="nav-center-orb">
+          <i data-lucide="shield"></i>
+        </span>
+        <span>Level</span>
+      </button>
+
+      <button type="button" class="nav-item" data-tab="latihan" aria-current="false">
+        <i data-lucide="dumbbell"></i>
+        <span>Latihan</span>
+      </button>
+
+      <button type="button" class="nav-item" data-tab="profil" aria-current="false">
+        <i data-lucide="user"></i>
+        <span>Profil</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- BOTTOM SHEET: DAFTAR RANK & MINIMUM EXP                               -->
+  <!-- ===================================================================== -->
+  <div id="rankGuideSheetBackdrop" class="overlay-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rankGuideTitle">
+    <div class="bottom-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div style="min-width: 0;">
+          <h3 id="rankGuideTitle" class="section-title"><i data-lucide="shield"></i> Daftar Rank &amp; Syarat EXP</h3>
+          <p id="rankGuideUserStatus" class="section-subtitle">Saat ini: Rank F (Pemula) • LV 1 • 0 EXP</p>
+        </div>
+        <button type="button" id="closeRankGuideBtn" class="icon-btn" aria-label="Tutup daftar rank">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <!-- Stage Pratinjau 3D Medali Rank Interaktif -->
+      <div id="rankGuide3dStage" class="rank-guide-3d-stage">
+        <div id="rankGuideCanvasWrap" class="rank-guide-canvas-wrap" aria-label="Pratinjau 3D Medali Rank">
+          <div id="rankGuide3dFallback" class="rank-3d-fallback hidden">F</div>
+          <span class="rank-canvas-hint">Geser untuk putar 3D</span>
+        </div>
+        <div class="rank-guide-stage-meta">
+          <span id="rankGuideStageTitle" class="rank-guide-stage-title">Rank F • Pemula</span>
+          <span id="rankGuideStageSub" class="rank-guide-stage-sub">LV 1–4 • Min. 0 EXP</span>
+        </div>
+      </div>
+
+      <p class="form-hint" style="text-align: center;">Ketuk kartu Rank di bawah untuk memutar medali 3D-nya</p>
+      <div id="rankGuideList" class="rank-guide-list" aria-label="Daftar visual 3D tingkatan rank"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- BOTTOM SHEET: LEADERBOARD PLAYER DETAIL                               -->
+  <!-- ===================================================================== -->
+  <div id="playerSheetBackdrop" class="overlay-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheetPlayerName">
+    <div class="bottom-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div class="sheet-player">
+          <div id="sheetPlayerAvatar" class="avatar">P</div>
+          <div style="min-width: 0;">
+            <h3 id="sheetPlayerName" class="sheet-player-name">Player</h3>
+            <p id="sheetPlayerMeta" class="section-subtitle">Rank F • Pemula • 0j 0m</p>
+          </div>
+        </div>
+        <button type="button" id="closePlayerSheetBtn" class="icon-btn" aria-label="Tutup detail player">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <h4 class="form-label">Riwayat Aktivitas Latihan</h4>
+      <div id="sheetLoading" class="leaderboard-list hidden">
+        <div class="skeleton" style="height: 76px;"></div>
+        <div class="skeleton" style="height: 76px;"></div>
+      </div>
+      <div id="sheetSessionList" class="sheet-session-list"></div>
+      <p id="sheetEmptyText" class="section-subtitle hidden" style="text-align: center; padding: 14px 0;">Player ini belum memiliki riwayat sesi selesai.</p>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: CELEBRATION (WORKOUT COMPLETE / LEVEL UP / RANK UP)            -->
+  <!-- ===================================================================== -->
+  <div id="celebrationModalBackdrop" class="overlay-backdrop center hidden" role="dialog" aria-modal="true" aria-labelledby="celebrationTitle">
+    <div class="modal-card">
+      <div id="celebrationCanvasWrap" class="celebration-canvas-wrap">
+        <i id="celebrationIconFallback" data-lucide="award" class="hidden" style="width: 64px; height: 64px; color: var(--accent-primary);"></i>
+      </div>
+      <h3 id="celebrationTitle" class="onboarding-title">Latihan Selesai!</h3>
+      <span id="celebrationExp" class="celebration-exp">+0 EXP</span>
+      <p id="celebrationSummary" class="onboarding-desc">Kerja bagus! Sesi kamu berhasil dicatat.</p>
+      <div id="celebrationBreakdown" class="celebration-breakdown hidden">
+        <div class="breakdown-row">
+          <span>EXP Waktu Penyelesaian</span>
+          <strong id="celebrationTimeExp">+0 EXP</strong>
+        </div>
+        <div class="breakdown-row">
+          <span>Bonus Complete Repetisi</span>
+          <strong id="celebrationRepBonusExp">+0 EXP</strong>
+        </div>
+      </div>
+      <div id="celebrationLevelUpPill" class="levelup-pill hidden">
+        <i data-lucide="trending-up" style="width: 15px; height: 15px;"></i>
+        <span id="celebrationLevelUpText">Naik Level!</span>
+      </div>
+      <button type="button" id="closeCelebrationBtn" class="btn btn-primary btn-full">
+        <span>Lanjutkan</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: ANTI-CHEAT TIMER AUTO-PAUSE ALERT                              -->
+  <!-- ===================================================================== -->
+  <div id="antiCheatModalBackdrop" class="overlay-backdrop center hidden" role="dialog" aria-modal="true" aria-labelledby="antiCheatModalTitle">
+    <div class="modal-card">
+      <div class="modal-icon-circle">
+        <i data-lucide="alert-triangle"></i>
+      </div>
+      <h3 id="antiCheatModalTitle" class="onboarding-title">Latihan Dihentikan Sementara!</h3>
+      <p class="onboarding-desc">Timer berhenti otomatis karena Anda keluar dari aplikasi. Waktu terakhir yang valid telah disimpan.</p>
+      <button type="button" id="closeAntiCheatBtn" class="btn btn-primary btn-full">
+        <span>Mengerti, Lanjutkan</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: KONFIRMASI MENYERAH (-50% EXP)                                 -->
+  <!-- ===================================================================== -->
+  <div id="surrenderModalBackdrop" class="overlay-backdrop center hidden" role="dialog" aria-modal="true" aria-labelledby="surrenderModalTitle">
+    <div class="modal-card">
+      <div class="modal-icon-circle danger">
+        <i data-lucide="flag"></i>
+      </div>
+      <h3 id="surrenderModalTitle" class="onboarding-title">Yakin Ingin Menyerah?</h3>
+      <p id="surrenderPenaltyText" class="onboarding-desc">Jika menyerah, EXP yang diperoleh dipotong -50% dan sesi dicatat dengan status Menyerah.</p>
+      <div class="modal-actions-stack">
+        <button type="button" id="cancelSurrenderBtn" class="btn btn-secondary btn-full">
+          <span>Lanjutkan Latihan</span>
+        </button>
+        <button type="button" id="confirmSurrenderBtn" class="btn btn-danger btn-full">
+          <i data-lucide="flag"></i>
+          <span>Ya, Menyerah (-50% EXP)</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: PILIH TEMA WARNA CAMPURAN                                      -->
+  <!-- ===================================================================== -->
+  <div id="themeModalBackdrop" class="overlay-backdrop center hidden" role="dialog" aria-modal="true" aria-labelledby="themeModalTitle">
+    <div class="modal-card theme-modal-card">
+      <div class="theme-modal-header">
+        <div>
+          <h3 id="themeModalTitle" class="section-title"><i data-lucide="palette"></i> Pilih Tema Warna</h3>
+          <p class="section-subtitle">Perpaduan warna gelap &amp; terang yang nyaman di mata</p>
+        </div>
+        <button type="button" id="closeThemeModalBtn" class="icon-btn" aria-label="Tutup pilihan tema">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div id="themeOptionsGrid" class="theme-grid" role="radiogroup" aria-label="Pilihan tema warna campuran"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Main Application Entry -->
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
