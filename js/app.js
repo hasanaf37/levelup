@@ -61,14 +61,16 @@ import {
   getLocalizedDailyMotivation,
 } from './i18n.js';
 import { RankEmblemScene, ProgressRingScene, CelebrationScene } from './threeScene.js';
-import { unlockMedalAudio, playSystemWelcomeSfx } from './medalSfx.js';
+import { unlockMedalAudio, playSystemWelcomeSfx, playSystemDeniedSfx } from './medalSfx.js';
 import { ExerciseAnimator } from './exerciseAnimator.js';
 import { renderCharts, updateChartsTheme } from './charts.js';
 import { WorkoutTimer } from './timer.js';
 import {
   isFirstTimeUser,
   ensureSupabaseProfile,
+  normalizeUsername,
   validateUsername,
+  checkUsernameAvailability,
   signInWithUsername,
   signUpWithUsername,
   getActiveSupabaseSession,
@@ -602,7 +604,13 @@ function applyAppLanguage(langCode, { persist = true, silent = false } = {}) {
   renderLangOptions();
   renderThemeOptions();
   renderAllTabs();
-  setAuthMode(authMode);
+  const authOpen = !$('authScreen')?.classList.contains('hidden');
+  setAuthMode(authMode, { preserveValidation: authOpen });
+  if (authOpen) {
+    validateAuthFormState({
+      showAll: !$('authSlAlertBox')?.classList.contains('hidden'),
+    });
+  }
   setLatihanMode(activeLatihanMode);
   updateRankPeriodUI();
   if (lastLeaderboardRows.length > 0) {
@@ -2862,8 +2870,315 @@ async function handleProfileSubmit(e) {
   }
 }
 
-// ---------- Auth Screen Flow ----------
-function setAuthMode(mode) {
+// ---------- Auth Screen Flow & Live Solo Leveling Validation ----------
+let authSubmitting = false;
+let authTouched = { fullName: false, username: false, password: false, age: false };
+let usernameCheckTimer = null;
+let usernameCheckSeq = 0;
+let usernameAvailability = { value: '', state: 'idle' }; // 'idle' | 'checking' | 'available' | 'taken'
+
+function renderAuthAlertBox(items, { shake = false } = {}) {
+  const box = $('authSlAlertBox');
+  const list = $('authSlAlertList');
+  const titleEl = $('authSlAlertTitle');
+  if (!box || !list) return;
+  if (titleEl) titleEl.textContent = t('auth.alertHeader');
+  list.textContent = '';
+
+  if (!Array.isArray(items) || items.length === 0) {
+    box.classList.add('hidden');
+    box.classList.remove('is-shake');
+    return;
+  }
+
+  for (const item of items) {
+    const li = document.createElement('li');
+    if (item.label) {
+      const badge = document.createElement('span');
+      badge.className = 'sl-alert-field';
+      badge.textContent = `[${item.label}]`;
+      li.appendChild(badge);
+    }
+    const textNode = document.createTextNode(item.msg);
+    li.appendChild(textNode);
+    list.appendChild(li);
+  }
+
+  box.classList.remove('hidden');
+  if (shake) {
+    box.classList.remove('is-shake');
+    void box.offsetWidth;
+    box.classList.add('is-shake');
+  }
+}
+
+function setAuthFieldState(el, state) {
+  if (!el) return;
+  el.classList.toggle('sl-input-invalid', state === 'invalid');
+  el.classList.toggle('sl-input-valid', state === 'valid');
+}
+
+function setAuthStatusPill(el, state, text) {
+  if (!el) return;
+  el.classList.remove('is-err', 'is-ok', 'is-checking', 'hidden');
+  if (!text) {
+    el.textContent = '';
+    el.classList.add('hidden');
+    return;
+  }
+  if (state === 'err') el.classList.add('is-err');
+  else if (state === 'ok') el.classList.add('is-ok');
+  else if (state === 'checking') el.classList.add('is-checking');
+  el.textContent = text;
+}
+
+function resetAuthValidationState() {
+  if (usernameCheckTimer) {
+    clearTimeout(usernameCheckTimer);
+    usernameCheckTimer = null;
+  }
+  usernameCheckSeq += 1;
+  authTouched = { fullName: false, username: false, password: false, age: false };
+  usernameAvailability = { value: '', state: 'idle' };
+
+  renderAuthAlertBox([]);
+  setAuthStatusPill($('authUsernameStatus'), '', '');
+  setAuthStatusPill($('authPasswordMeter'), '', '');
+  ['authFullName', 'authUsername', 'authPassword', 'authAge'].forEach((id) => {
+    setAuthFieldState($(id), 'neutral');
+  });
+}
+
+function scheduleUsernameAvailabilityCheck(rawUsername) {
+  if (usernameCheckTimer) {
+    clearTimeout(usernameCheckTimer);
+    usernameCheckTimer = null;
+  }
+  if (authMode !== 'register') {
+    usernameAvailability = { value: '', state: 'idle' };
+    return;
+  }
+
+  const check = validateUsername(rawUsername);
+  if (!check.valid) {
+    usernameAvailability = { value: '', state: 'idle' };
+    validateAuthFormState({ showAll: false });
+    return;
+  }
+
+  if (
+    usernameAvailability.value === check.username &&
+    (usernameAvailability.state === 'available' || usernameAvailability.state === 'taken')
+  ) {
+    validateAuthFormState({ showAll: false });
+    return;
+  }
+
+  usernameAvailability = { value: check.username, state: 'checking' };
+  validateAuthFormState({ showAll: false });
+
+  const currentSeq = ++usernameCheckSeq;
+  usernameCheckTimer = setTimeout(async () => {
+    const res = await checkUsernameAvailability(check.username);
+    if (currentSeq !== usernameCheckSeq || authMode !== 'register') return;
+    if (!res.available && res.code === 'taken') {
+      usernameAvailability = { value: check.username, state: 'taken' };
+      authTouched.username = true;
+    } else if (res.checked && res.available) {
+      usernameAvailability = { value: check.username, state: 'available' };
+    } else {
+      usernameAvailability = { value: check.username, state: 'idle' };
+    }
+    validateAuthFormState({ showAll: false });
+  }, 320);
+}
+
+function validateAuthFormState({ showAll = false, shake = false } = {}) {
+  const fullNameEl = $('authFullName');
+  const usernameEl = $('authUsername');
+  const passwordEl = $('authPassword');
+  const ageEl = $('authAge');
+  const submitBtn = $('authSubmitBtn');
+  const usernameStatusEl = $('authUsernameStatus');
+  const passwordMeterEl = $('authPasswordMeter');
+
+  const isRegister = authMode === 'register';
+  const fullNameVal = (fullNameEl?.value || '').trim();
+  const usernameRaw = usernameEl?.value || ''; // Jangan trim sebelum cek spasi!
+  const passwordVal = passwordEl?.value || '';
+  const ageRaw = (ageEl?.value || '').trim();
+
+  const allErrors = [];
+  const visibleErrors = [];
+  let usernamePending = false;
+
+  // 1. Nama Lengkap (khusus Register)
+  if (isRegister) {
+    const validName = fullNameVal.length >= 2;
+    const showNameErr = showAll || authTouched.fullName;
+    if (!validName) {
+      const errObj = {
+        field: 'fullName',
+        label: t('auth.fullName'),
+        msg: t('auth.errFullName'),
+        el: fullNameEl,
+      };
+      allErrors.push(errObj);
+      if (showNameErr) visibleErrors.push(errObj);
+      setAuthFieldState(fullNameEl, showNameErr ? 'invalid' : 'neutral');
+    } else {
+      setAuthFieldState(fullNameEl, 'valid');
+    }
+  } else {
+    setAuthFieldState(fullNameEl, 'neutral');
+  }
+
+  // 2. Username (tanpa spasi, 3-24 char, cek duplikat saat Register)
+  const uCheck = validateUsername(usernameRaw);
+  const showUserErr = showAll || authTouched.username;
+  if (!uCheck.valid) {
+    const errObj = {
+      field: 'username',
+      label: t('auth.username'),
+      msg: uCheck.error,
+      el: usernameEl,
+    };
+    allErrors.push(errObj);
+    if (showUserErr || uCheck.code === 'space') {
+      visibleErrors.push(errObj);
+      setAuthFieldState(usernameEl, 'invalid');
+      setAuthStatusPill(usernameStatusEl, 'err', `✕ ${uCheck.error}`);
+    } else {
+      setAuthFieldState(usernameEl, 'neutral');
+      setAuthStatusPill(usernameStatusEl, '', '');
+    }
+  } else if (isRegister) {
+    if (usernameAvailability.value === uCheck.username && usernameAvailability.state === 'taken') {
+      const errObj = {
+        field: 'username',
+        label: t('auth.username'),
+        msg: t('auth.errUsernameTaken'),
+        el: usernameEl,
+      };
+      allErrors.push(errObj);
+      visibleErrors.push(errObj);
+      setAuthFieldState(usernameEl, 'invalid');
+      setAuthStatusPill(usernameStatusEl, 'err', `✕ ${t('auth.errUsernameTaken')}`);
+    } else if (usernameAvailability.value === uCheck.username && usernameAvailability.state === 'available') {
+      setAuthFieldState(usernameEl, 'valid');
+      setAuthStatusPill(usernameStatusEl, 'ok', `✓ ${t('auth.usernameAvailable')}`);
+    } else if (usernameAvailability.value === uCheck.username && usernameAvailability.state === 'checking') {
+      usernamePending = true;
+      setAuthFieldState(usernameEl, 'neutral');
+      setAuthStatusPill(usernameStatusEl, 'checking', `◌ ${t('auth.usernameChecking')}`);
+    } else {
+      setAuthFieldState(usernameEl, 'neutral');
+      setAuthStatusPill(usernameStatusEl, '', '');
+    }
+  } else {
+    setAuthFieldState(usernameEl, 'valid');
+    setAuthStatusPill(usernameStatusEl, '', '');
+  }
+
+  // 3. Password (wajib minimal 8 karakter)
+  const validPw = passwordVal.length >= 8;
+  const showPwErr = showAll || authTouched.password;
+  if (!validPw) {
+    const pwMsg = t('auth.errPasswordLen', { cur: passwordVal.length });
+    const errObj = {
+      field: 'password',
+      label: t('auth.password'),
+      msg: pwMsg,
+      el: passwordEl,
+    };
+    allErrors.push(errObj);
+    if (showPwErr) {
+      visibleErrors.push(errObj);
+      setAuthFieldState(passwordEl, 'invalid');
+      setAuthStatusPill(passwordMeterEl, 'err', `✕ ${pwMsg}`);
+    } else if (passwordVal.length > 0) {
+      setAuthFieldState(passwordEl, 'invalid');
+      setAuthStatusPill(passwordMeterEl, 'err', pwMsg);
+    } else {
+      setAuthFieldState(passwordEl, 'neutral');
+      setAuthStatusPill(passwordMeterEl, '', '');
+    }
+  } else {
+    setAuthFieldState(passwordEl, 'valid');
+    setAuthStatusPill(passwordMeterEl, 'ok', `✓ ${t('auth.passwordOk', { cur: passwordVal.length })}`);
+  }
+
+  // 4. Umur (khusus Register)
+  if (isRegister) {
+    const parsedAge = Math.floor(Number(ageRaw));
+    const validAge = Boolean(ageRaw) && Number.isFinite(parsedAge) && parsedAge >= 5 && parsedAge <= 100;
+    const showAgeErr = showAll || authTouched.age;
+    if (!validAge) {
+      const errObj = {
+        field: 'age',
+        label: t('auth.age'),
+        msg: t('auth.errAge'),
+        el: ageEl,
+      };
+      allErrors.push(errObj);
+      if (showAgeErr) visibleErrors.push(errObj);
+      setAuthFieldState(ageEl, showAgeErr ? 'invalid' : 'neutral');
+    } else {
+      setAuthFieldState(ageEl, 'valid');
+    }
+  } else {
+    setAuthFieldState(ageEl, 'neutral');
+  }
+
+  renderAuthAlertBox(visibleErrors, { shake });
+
+  const canSubmit = allErrors.length === 0 && !usernamePending && !authSubmitting;
+  if (submitBtn) {
+    submitBtn.disabled = !canSubmit;
+    submitBtn.classList.toggle('sl-submit-locked', !canSubmit);
+    submitBtn.setAttribute('aria-disabled', String(!canSubmit));
+  }
+
+  return {
+    canSubmit,
+    allErrors,
+    visibleErrors,
+    usernamePending,
+    firstInvalidEl: allErrors[0]?.el || null,
+  };
+}
+
+function openAuthDeniedOverlay(message) {
+  const overlay = $('authDeniedOverlay');
+  if (!overlay) return;
+  const tagEl = $('authDeniedTag');
+  const titleEl = $('authDeniedTitle');
+  const msgEl = $('authDeniedMsg');
+  const footerEl = $('authDeniedFooter');
+  const btnEl = $('closeAuthDeniedBtn');
+
+  if (tagEl) tagEl.textContent = t('auth.deniedTag');
+  if (titleEl) titleEl.textContent = t('auth.deniedTitle');
+  if (msgEl) msgEl.textContent = message || t('auth.deniedSub');
+  if (footerEl) footerEl.textContent = t('auth.deniedFooter');
+  if (btnEl) btnEl.textContent = t('auth.deniedBtn');
+
+  overlay.classList.remove('hidden');
+  refreshIcons();
+  unlockMedalAudio();
+  playSystemDeniedSfx();
+}
+
+function closeAuthDeniedOverlay() {
+  const overlay = $('authDeniedOverlay');
+  if (!overlay) return;
+  overlay.classList.add('hidden');
+  if (!$('authScreen')?.classList.contains('hidden')) {
+    $('authPassword')?.focus({ preventScroll: true });
+  }
+}
+
+function setAuthMode(mode, { preserveValidation = false } = {}) {
   authMode = mode === 'register' ? 'register' : 'login';
   document.querySelectorAll('[data-auth-mode]').forEach((btn) => {
     const active = btn.dataset.authMode === authMode;
@@ -2876,13 +3191,16 @@ function setAuthMode(mode) {
     'placeholder',
     authMode === 'register' ? t('auth.usernamePhReg') : t('auth.usernamePhLogin')
   );
-  $('authError').classList.add('hidden');
   $('authSubmitBtn').querySelector('span').textContent =
     authMode === 'register' ? t('auth.submitReg') : t('auth.submitLogin');
   $('authPassword').setAttribute(
     'autocomplete',
     authMode === 'register' ? 'new-password' : 'current-password'
   );
+  if (!preserveValidation) {
+    resetAuthValidationState();
+  }
+  validateAuthFormState({ showAll: false });
 }
 
 function setAuthPasswordVisible(visible) {
@@ -2891,7 +3209,7 @@ function setAuthPasswordVisible(visible) {
   if (!input || !btn) return;
   input.type = visible ? 'text' : 'password';
   btn.setAttribute('aria-pressed', String(visible));
-  btn.setAttribute('aria-label', visible ? 'Sembunyikan password' : 'Tampilkan password');
+  btn.setAttribute('aria-label', visible ? t('auth.hidePw') : t('auth.showPw'));
   const existing = btn.querySelector('svg, i');
   if (existing) existing.remove();
   const icon = document.createElement('i');
@@ -2915,7 +3233,7 @@ function openAuthModal(mode = 'login') {
 function closeAuthModal() {
   setAuthPasswordVisible(false);
   $('authScreen').classList.add('hidden');
-  $('authError')?.classList.add('hidden');
+  resetAuthValidationState();
 }
 
 let welcomeAnimRunning = false;
@@ -2990,49 +3308,25 @@ async function enterAppShell() {
 
 async function handleAuthSubmit(e) {
   e.preventDefault();
-  const errorEl = $('authError');
-  const submitBtn = $('authSubmitBtn');
+  const state = validateAuthFormState({ showAll: true, shake: true });
+  if (!state.canSubmit) {
+    unlockMedalAudio();
+    playSystemDeniedSfx();
+    state.firstInvalidEl?.focus();
+    return;
+  }
+
   const fullName = $('authFullName').value.trim();
-  const rawUsername = $('authUsername').value.trim();
+  const rawUsername = $('authUsername').value;
+  const userCheck = validateUsername(rawUsername);
   const password = $('authPassword').value;
   const ageRaw = $('authAge')?.value.trim() || '';
+  const parsedAge = authMode === 'register' ? Math.floor(Number(ageRaw)) : null;
 
-  if (authMode === 'register' && fullName.length < 2) {
-    errorEl.textContent = 'Nama lengkap wajib diisi (minimal 2 karakter).';
-    errorEl.classList.remove('hidden');
-    $('authFullName').focus();
-    return;
-  }
+  authSubmitting = true;
+  validateAuthFormState({ showAll: false });
 
-  const userCheck = validateUsername(rawUsername);
-  if (!userCheck.valid) {
-    errorEl.textContent = userCheck.error;
-    errorEl.classList.remove('hidden');
-    $('authUsername').focus();
-    return;
-  }
-
-  if (!password || password.length < 8) {
-    errorEl.textContent = t('auth.passwordErr');
-    errorEl.classList.remove('hidden');
-    $('authPassword').focus();
-    return;
-  }
-
-  let parsedAge = null;
-  if (authMode === 'register') {
-    parsedAge = Math.floor(Number(ageRaw));
-    if (!ageRaw || !Number.isFinite(parsedAge) || parsedAge < 5 || parsedAge > 100) {
-      errorEl.textContent = 'Masukkan umur yang valid (5 – 100 tahun).';
-      errorEl.classList.remove('hidden');
-      $('authAge')?.focus();
-      return;
-    }
-  }
-
-  errorEl.classList.add('hidden');
-  submitBtn.disabled = true;
-
+  let serverErrorShown = false;
   try {
     const isRegisterFlow = authMode === 'register';
     if (isRegisterFlow) {
@@ -3043,10 +3337,7 @@ async function handleAuthSubmit(e) {
         age: parsedAge,
       });
       if (!result.session) {
-        showToast(
-          'Akun dibuat! Matikan "Confirm email" di Supabase (Auth → Providers → Email) agar bisa langsung login dengan username.',
-          'warning'
-        );
+        showToast(t('auth.errNotConfirmed'), 'warning');
         setAuthMode('login');
         return;
       }
@@ -3064,10 +3355,43 @@ async function handleAuthSubmit(e) {
     await enterAppShell();
     await welcomePromise;
   } catch (err) {
-    errorEl.textContent = err.message || 'Autentikasi gagal. Periksa username dan password Anda.';
-    errorEl.classList.remove('hidden');
+    serverErrorShown = true;
+    const msg = err?.message || t('auth.errAuthGeneric');
+    if (authMode === 'login') {
+      setAuthFieldState($('authUsername'), 'invalid');
+      setAuthFieldState($('authPassword'), 'invalid');
+      renderAuthAlertBox([{ label: t('auth.loginTab'), msg }], { shake: true });
+      openAuthDeniedOverlay(msg);
+    } else {
+      const isDuplicate =
+        err?.code === 'USERNAME_TAKEN' ||
+        /sudah digunakan|already taken|already registered|已被使用|既に使用/i.test(msg);
+      if (isDuplicate) {
+        usernameAvailability = { value: normalizeUsername(rawUsername), state: 'taken' };
+        authTouched.username = true;
+        validateAuthFormState({ showAll: true, shake: true });
+        unlockMedalAudio();
+        playSystemDeniedSfx();
+        $('authUsername')?.focus();
+      } else {
+        renderAuthAlertBox([{ label: t('auth.registerTab'), msg }], { shake: true });
+        unlockMedalAudio();
+        playSystemDeniedSfx();
+      }
+    }
   } finally {
-    submitBtn.disabled = false;
+    authSubmitting = false;
+    if (!serverErrorShown && !$('authScreen')?.classList.contains('hidden')) {
+      validateAuthFormState({ showAll: false });
+    } else if ($('authSubmitBtn')) {
+      const canSubmitNow =
+        authMode === 'register'
+          ? usernameAvailability.state !== 'taken' && usernameAvailability.state !== 'checking'
+          : true;
+      $('authSubmitBtn').disabled = !canSubmitNow;
+      $('authSubmitBtn').classList.toggle('sl-submit-locked', !canSubmitNow);
+      $('authSubmitBtn').setAttribute('aria-disabled', String(!canSubmitNow));
+    }
   }
 }
 
@@ -3632,6 +3956,65 @@ async function initApp() {
     btn.addEventListener('click', () => setAuthMode(btn.dataset.authMode));
   });
   $('authForm').addEventListener('submit', handleAuthSubmit);
+
+  // Live validation & debounced duplicate username check
+  $('authFullName')?.addEventListener('input', (e) => {
+    if (e.target.value.length > 0) authTouched.fullName = true;
+    validateAuthFormState({ showAll: false });
+  });
+  $('authFullName')?.addEventListener('blur', () => {
+    authTouched.fullName = true;
+    validateAuthFormState({ showAll: false });
+  });
+
+  $('authUsername')?.addEventListener('input', (e) => {
+    authTouched.username = true;
+    const raw = e.target.value;
+    const norm = normalizeUsername(raw);
+    if (usernameAvailability.value !== norm) {
+      usernameAvailability = { value: '', state: 'idle' };
+    }
+    validateAuthFormState({ showAll: false });
+    scheduleUsernameAvailabilityCheck(raw);
+  });
+  $('authUsername')?.addEventListener('blur', () => {
+    authTouched.username = true;
+    validateAuthFormState({ showAll: false });
+  });
+
+  $('authPassword')?.addEventListener('input', () => {
+    authTouched.password = true;
+    validateAuthFormState({ showAll: false });
+  });
+  $('authPassword')?.addEventListener('blur', () => {
+    authTouched.password = true;
+    validateAuthFormState({ showAll: false });
+  });
+
+  $('authAge')?.addEventListener('input', (e) => {
+    if (e.target.value.length > 0) authTouched.age = true;
+    validateAuthFormState({ showAll: false });
+  });
+  $('authAge')?.addEventListener('blur', () => {
+    authTouched.age = true;
+    validateAuthFormState({ showAll: false });
+  });
+
+  // Klik tombol terkunci -> goyang alert Solo Leveling, bunyi peringatan, fokus field salah
+  $('authSubmitWrap')?.addEventListener('click', () => {
+    const submitBtn = $('authSubmitBtn');
+    if (!submitBtn || !submitBtn.disabled || authSubmitting) return;
+    const state = validateAuthFormState({ showAll: true, shake: true });
+    unlockMedalAudio();
+    playSystemDeniedSfx();
+    state.firstInvalidEl?.focus();
+  });
+
+  $('closeAuthDeniedBtn')?.addEventListener('click', closeAuthDeniedOverlay);
+  $('authDeniedOverlay')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeAuthDeniedOverlay();
+  });
+
   $('toggleAuthPasswordBtn')?.addEventListener('click', () => {
     const input = $('authPassword');
     setAuthPasswordVisible(input?.type === 'password');
@@ -3642,7 +4025,9 @@ async function initApp() {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (!$('authScreen').classList.contains('hidden')) {
+    if (!$('authDeniedOverlay')?.classList.contains('hidden')) {
+      closeAuthDeniedOverlay();
+    } else if (!$('authScreen').classList.contains('hidden')) {
       closeAuthModal();
     } else if (!$('statDetailModalBackdrop')?.classList.contains('hidden')) {
       $('statDetailModalBackdrop').classList.add('hidden');

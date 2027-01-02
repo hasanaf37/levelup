@@ -5484,3 +5484,252 @@ html.is-native-app .app-header {
   0%, 100% { transform: scale(0.95); opacity: 0.65; }
   50%      { transform: scale(1.1);  opacity: 0.95; }
 }
+
+/* ---------- Solo Leveling Auth Validation, Locked Submit & Access Denied ---------- */
+.sl-field-status {
+  margin-top: 5px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.sl-field-status.is-err {
+  color: #FDA4AF;
+}
+
+[data-mode="light"] .sl-field-status.is-err {
+  color: #BE123C;
+}
+
+.sl-field-status.is-ok {
+  color: #34D399;
+}
+
+[data-mode="light"] .sl-field-status.is-ok {
+  color: #059669;
+}
+
+.sl-field-status.is-checking {
+  color: #38BDF8;
+}
+
+[data-mode="light"] .sl-field-status.is-checking {
+  color: #0284C7;
+}
+
+.form-input.sl-input-invalid {
+  border-color: rgba(244, 63, 94, 0.85) !important;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.18), 0 0 12px rgba(244, 63, 94, 0.2) !important;
+}
+
+.form-input.sl-input-valid {
+  border-color: rgba(52, 211, 153, 0.62);
+}
+
+.sl-auth-alert {
+  position: relative;
+  border-radius: 6px;
+  padding: 10px 12px 10px 14px;
+  background: linear-gradient(135deg, rgba(69, 10, 26, 0.88) 0%, rgba(30, 8, 18, 0.94) 100%);
+  border: 1.5px solid rgba(251, 113, 133, 0.72);
+  border-left-width: 4px;
+  border-left-color: #FB7185;
+  box-shadow:
+    0 0 22px rgba(244, 63, 94, 0.26),
+    inset 0 0 16px rgba(244, 63, 94, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  animation: slHologramOpen 0.22s ease;
+}
+
+[data-mode="light"] .sl-auth-alert {
+  background: linear-gradient(135deg, rgba(255, 241, 242, 0.97) 0%, rgba(254, 226, 226, 0.94) 100%);
+  border-color: rgba(225, 29, 72, 0.55);
+  border-left-color: #E11D48;
+  box-shadow: 0 6px 18px rgba(225, 29, 72, 0.14);
+}
+
+.sl-auth-alert.is-shake {
+  animation: slAlertShake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes slAlertShake {
+  0%, 100% { transform: translateX(0); }
+  18%      { transform: translateX(-6px); }
+  36%      { transform: translateX(6px); }
+  54%      { transform: translateX(-4px); }
+  72%      { transform: translateX(4px); }
+  88%      { transform: translateX(-2px); }
+}
+
+.sl-auth-alert-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sl-auth-alert-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 3px;
+  background: #FB7185;
+  color: #1F070D;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 900;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px rgba(251, 113, 133, 0.75);
+}
+
+.sl-auth-alert-title {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #FFE4E6;
+}
+
+[data-mode="light"] .sl-auth-alert-title {
+  color: #9F1239;
+}
+
+.sl-auth-alert-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sl-auth-alert-list li {
+  font-size: 0.75rem;
+  line-height: 1.42;
+  color: #FECDD3;
+  display: block;
+}
+
+[data-mode="light"] .sl-auth-alert-list li {
+  color: #881337;
+}
+
+.sl-alert-field {
+  display: inline-block;
+  margin-right: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(244, 63, 94, 0.28);
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  color: #FFF1F2;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
+[data-mode="light"] .sl-alert-field {
+  background: rgba(225, 29, 72, 0.12);
+  border-color: rgba(225, 29, 72, 0.35);
+  color: #9F1239;
+}
+
+.sl-submit-wrap {
+  width: 100%;
+  position: relative;
+  cursor: pointer;
+}
+
+.sl-submit-btn.sl-submit-locked,
+.sl-submit-btn:disabled {
+  opacity: 0.48;
+  filter: saturate(0.35);
+  box-shadow: none !important;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.sl-denied-backdrop {
+  z-index: 9998;
+  background: radial-gradient(circle at 50% 42%, rgba(225, 29, 72, 0.32) 0%, rgba(2, 6, 23, 0.92) 72%);
+  backdrop-filter: blur(8px);
+}
+
+.sl-confirm-window.sl-denied-window {
+  background: linear-gradient(180deg, rgba(28, 7, 15, 0.96) 0%, rgba(12, 4, 9, 0.98) 100%);
+  color: #FFF1F2;
+  border-color: rgba(251, 113, 133, 0.85);
+  box-shadow:
+    0 0 0 1px rgba(253, 164, 175, 0.3),
+    0 0 48px rgba(244, 63, 94, 0.42),
+    inset 0 0 36px rgba(244, 63, 94, 0.16);
+  animation: slDeniedPop 0.32s cubic-bezier(0.22, 1, 0.36, 1), slDeniedPulse 2s ease-in-out infinite 0.32s;
+}
+
+@keyframes slDeniedPop {
+  0%   { opacity: 0; transform: scale(0.84) translateY(10px); }
+  55%  { opacity: 1; transform: scale(1.03) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes slDeniedPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px rgba(253, 164, 175, 0.28),
+      0 0 42px rgba(244, 63, 94, 0.36),
+      inset 0 0 30px rgba(244, 63, 94, 0.14);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(253, 164, 175, 0.48),
+      0 0 60px rgba(244, 63, 94, 0.56),
+      inset 0 0 42px rgba(244, 63, 94, 0.22);
+  }
+}
+
+.sl-denied-emblem {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #FFE4E6;
+  background: radial-gradient(circle, rgba(244, 63, 94, 0.38) 0%, rgba(159, 18, 57, 0.2) 68%, transparent 100%);
+  border: 1.5px solid rgba(251, 113, 133, 0.78);
+  box-shadow: 0 0 26px rgba(244, 63, 94, 0.48);
+}
+
+.sl-denied-emblem svg {
+  width: 30px;
+  height: 30px;
+  filter: drop-shadow(0 0 8px rgba(251, 113, 133, 0.8));
+}
+
+.sl-denied-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(1.42rem, 6vw, 1.72rem);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #FFF1F2;
+  text-shadow: 0 0 20px rgba(244, 63, 94, 0.92), 0 0 4px rgba(255, 255, 255, 0.45);
+  line-height: 1.2;
+}
+
+.sl-denied-desc {
+  color: rgba(254, 205, 211, 0.92);
+}
+
+.sl-denied-footer {
+  color: rgba(253, 164, 175, 0.72);
+}

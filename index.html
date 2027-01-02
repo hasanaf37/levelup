@@ -212,6 +212,7 @@
         <div class="form-group">
           <label for="authUsername" class="form-label" data-i18n="auth.username">Username</label>
           <input id="authUsername" type="text" class="form-input" placeholder="Masukkan username" data-i18n-placeholder="auth.usernamePhLogin" minlength="3" maxlength="24" required autocomplete="username" autocapitalize="none" spellcheck="false">
+          <div id="authUsernameStatus" class="sl-field-status hidden" aria-live="polite"></div>
         </div>
 
         <div class="form-group">
@@ -222,6 +223,7 @@
               <i data-lucide="eye"></i>
             </button>
           </div>
+          <div id="authPasswordMeter" class="sl-field-status hidden" aria-live="polite"></div>
         </div>
 
         <div id="authAgeGroup" class="form-group hidden">
@@ -229,12 +231,20 @@
           <input id="authAge" type="number" class="form-input" placeholder="Contoh: 22" data-i18n-placeholder="auth.agePh" min="5" max="100" inputmode="numeric">
         </div>
 
-        <p id="authError" class="form-error hidden" role="alert"></p>
+        <div id="authSlAlertBox" class="sl-auth-alert hidden" role="alert" aria-live="assertive">
+          <div class="sl-auth-alert-head">
+            <span class="sl-auth-alert-badge" aria-hidden="true">!</span>
+            <span id="authSlAlertTitle" class="sl-auth-alert-title" data-i18n="auth.alertHeader">SYSTEM ALERT • VALIDASI GAGAL</span>
+          </div>
+          <ul id="authSlAlertList" class="sl-auth-alert-list"></ul>
+        </div>
 
-        <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-full sl-submit-btn">
-          <i data-lucide="log-in"></i>
-          <span>Masuk ke LevelUP</span>
-        </button>
+        <div id="authSubmitWrap" class="sl-submit-wrap">
+          <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-full sl-submit-btn">
+            <i data-lucide="log-in"></i>
+            <span>Masuk ke LevelUP</span>
+          </button>
+        </div>
       </form>
 
       <div class="sl-system-footer" aria-hidden="true" data-i18n="auth.footer">SYSTEM READY • PLAYER AUTHENTICATION</div>
@@ -1293,6 +1303,35 @@
     <div id="logoutStandbyBox" class="sl-standby-box hidden">
       <p class="sl-standby-text">Sesi telah ditutup. Kamu dapat menutup jendela aplikasi ini.</p>
       <button type="button" id="reopenAfterLogoutBtn" class="btn sl-btn-no">Buka Kembali LevelUP</button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- OVERLAY SINEMATIK: ACCESS DENIED (SOLO LEVELING LOGIN GAGAL)          -->
+  <!-- ===================================================================== -->
+  <div id="authDeniedOverlay" class="overlay-backdrop center sl-modal-backdrop sl-denied-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="authDeniedTitle" aria-describedby="authDeniedMsg">
+    <div class="sl-confirm-window sl-danger-window sl-denied-window">
+      <div class="sl-scanlines" aria-hidden="true"></div>
+      <span class="sl-corner tl" aria-hidden="true"></span>
+      <span class="sl-corner tr" aria-hidden="true"></span>
+      <span class="sl-corner bl" aria-hidden="true"></span>
+      <span class="sl-corner br" aria-hidden="true"></span>
+
+      <div class="sl-system-header sl-danger-header">
+        <span class="sl-exclaim" aria-hidden="true">!</span>
+        <span id="authDeniedTag" class="sl-system-tag" data-i18n="auth.deniedTag">SYSTEM ALERT • SECURITY</span>
+      </div>
+
+      <div class="sl-denied-emblem" aria-hidden="true">
+        <i data-lucide="shield-alert"></i>
+      </div>
+
+      <h2 id="authDeniedTitle" class="sl-denied-title" data-i18n="auth.deniedTitle">AKSES DITOLAK</h2>
+      <p id="authDeniedMsg" class="sl-confirm-desc sl-denied-desc" data-i18n="auth.deniedSub">Identitas player tidak cocok. Username atau password salah.</p>
+
+      <button type="button" id="closeAuthDeniedBtn" class="btn sl-btn-yes sl-btn-danger btn-full" data-i18n="auth.deniedBtn">Coba Lagi</button>
+
+      <div id="authDeniedFooter" class="sl-system-footer sl-denied-footer" aria-hidden="true" data-i18n="auth.deniedFooter">ACCESS VIOLATION • AUTHENTICATION FAILED</div>
     </div>
   </div>
 

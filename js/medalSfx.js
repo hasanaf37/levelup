@@ -496,6 +496,26 @@ export function playSystemWelcomeSfx() {
   }
 }
 
+/** Peringatan crimson double-pulse khas sistem Solo Leveling saat Validasi Gagal / Access Denied */
+export function playSystemDeniedSfx() {
+  try {
+    const ctx = ensureAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    const t = ctx.currentTime;
+    // Pulse 1
+    playTone(ctx, { type: 'sawtooth', freqStart: 210, freqEnd: 155, startTime: t, duration: 0.13, gain: 0.15 });
+    playTone(ctx, { type: 'sine', freqStart: 95, freqEnd: 95, startTime: t, duration: 0.14, gain: 0.16 });
+    // Pulse 2
+    playTone(ctx, { type: 'sawtooth', freqStart: 165, freqEnd: 110, startTime: t + 0.15, duration: 0.22, gain: 0.17 });
+    playTone(ctx, { type: 'sine', freqStart: 75, freqEnd: 75, startTime: t + 0.15, duration: 0.24, gain: 0.18 });
+  } catch {
+    // Abaikan error audio
+  }
+}
+
 /** Alias kompatibilitas (tetap mengarah ke suara hewan 360°) */
 export function playMedalSpinSfx(rankCode = 'F') {
   playMedalBeast360Sfx(rankCode);

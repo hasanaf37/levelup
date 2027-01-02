@@ -7,6 +7,7 @@
 
 import { supabase, isSupabaseConfigured } from './supabaseClient.js';
 import { store, loadDemoState, clearUserCache } from './state.js';
+import { t } from './i18n.js';
 
 const AUTH_EMAIL_DOMAIN = 'levelup.app';
 const USERNAME_REGEX = /^[a-z0-9._-]{3,24}$/;
@@ -19,27 +20,61 @@ export function normalizeUsername(raw) {
     .replace(/^@+/, '');
 }
 
-/** Validasi format username (3–24 karakter: huruf, angka, titik, _, -) */
+/** Validasi format username (tanpa spasi, 3–24 karakter: huruf kecil, angka, titik, _, -) */
 export function validateUsername(raw) {
-  const username = normalizeUsername(raw);
+  const rawStr = String(raw ?? '');
+  if (/\s/.test(rawStr)) {
+    return { valid: false, code: 'space', username: '', error: t('auth.errUsernameSpace') };
+  }
+  const username = normalizeUsername(rawStr);
   if (!username) {
-    return { valid: false, username: '', error: 'Username wajib diisi.' };
+    return { valid: false, code: 'empty', username: '', error: t('auth.errUsernameEmpty') };
   }
   if (username.length < 3 || username.length > 24) {
     return {
       valid: false,
+      code: 'length',
       username,
-      error: 'Username harus terdiri dari 3 sampai 24 karakter.',
+      error: t('auth.errUsernameLen'),
     };
   }
   if (!USERNAME_REGEX.test(username)) {
     return {
       valid: false,
+      code: 'chars',
       username,
-      error: 'Username hanya boleh berisi huruf kecil, angka, titik (.), garis bawah (_), atau strip (-).',
+      error: t('auth.errUsernameChars'),
     };
   }
-  return { valid: true, username, error: '' };
+  return { valid: true, code: 'ok', username, error: '' };
+}
+
+/** Memeriksa apakah username sudah digunakan di tabel public.profiles */
+export async function checkUsernameAvailability(rawUsername) {
+  const check = validateUsername(rawUsername);
+  if (!check.valid) {
+    return { available: false, checked: false, code: check.code, error: check.error };
+  }
+  if (!isSupabaseConfigured() || !supabase) {
+    return { available: true, checked: false, code: 'offline', error: '' };
+  }
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id')
+      .ilike('username', check.username)
+      .limit(1);
+
+    if (error) {
+      return { available: true, checked: false, code: 'network', error: '' };
+    }
+    if (Array.isArray(data) && data.length > 0) {
+      return { available: false, checked: true, code: 'taken', error: t('auth.errUsernameTaken') };
+    }
+    return { available: true, checked: true, code: 'available', error: '' };
+  } catch {
+    return { available: true, checked: false, code: 'network', error: '' };
+  }
 }
 
 /** Mengubah username menjadi alamat email internal deterministik untuk Supabase Auth */
@@ -56,19 +91,19 @@ export function ageToBirthYear(ageRaw) {
   return Math.min(2025, Math.max(1920, currentYear - age));
 }
 
-/** Menerjemahkan pesan error umum Supabase Auth ke bahasa Indonesia yang ramah */
+/** Menerjemahkan pesan error umum Supabase Auth ke bahasa aktif */
 export function mapAuthErrorMessage(err) {
   const msg = String(err?.message || '');
   if (/invalid login credentials/i.test(msg)) {
-    return 'Username atau password salah.';
+    return t('auth.errInvalidCreds');
   }
-  if (/user already registered/i.test(msg)) {
-    return 'Username sudah terdaftar. Silakan gunakan username lain atau masuk.';
+  if (/user already registered|already exists|duplicate key|profiles_username_key|username_taken/i.test(msg)) {
+    return t('auth.errUsernameTaken');
   }
   if (/email not confirmed/i.test(msg)) {
-    return 'Akun belum terkonfirmasi. Matikan opsi "Confirm email" di Supabase (Authentication → Providers → Email) untuk login langsung dengan username.';
+    return t('auth.errNotConfirmed');
   }
-  return msg || 'Autentikasi gagal. Periksa username dan password Anda.';
+  return msg || t('auth.errAuthGeneric');
 }
 
 /**
@@ -148,18 +183,26 @@ export async function ensureSupabaseProfile(
 /** Login dengan Username & Password via Supabase Auth */
 export async function signInWithUsername(rawUsername, password) {
   if (!isSupabaseConfigured() || !supabase) {
-    throw new Error('Supabase belum dikonfigurasi. Gunakan Mode Demo untuk mencoba aplikasi.');
+    throw new Error(t('auth.errNoSupabase'));
   }
 
   const check = validateUsername(rawUsername);
   if (!check.valid) throw new Error(check.error);
+
+  if (!password || String(password).length < 8) {
+    throw new Error(t('auth.passwordErr'));
+  }
 
   const { data, error } = await supabase.auth.signInWithPassword({
     email: usernameToAuthEmail(check.username),
     password,
   });
 
-  if (error) throw new Error(mapAuthErrorMessage(error));
+  if (error) {
+    const authErr = new Error(mapAuthErrorMessage(error));
+    authErr.code = 'ACCESS_DENIED';
+    throw authErr;
+  }
   store.mode = 'supabase';
   store.user = data.user;
   store.profile = await ensureSupabaseProfile(data.user);
@@ -169,11 +212,23 @@ export async function signInWithUsername(rawUsername, password) {
 /** Registrasi akun baru dengan Nama Lengkap, Username, Password, dan Umur */
 export async function signUpWithUsername({ fullName, username: rawUsername, password, age }) {
   if (!isSupabaseConfigured() || !supabase) {
-    throw new Error('Supabase belum dikonfigurasi. Gunakan Mode Demo untuk mencoba aplikasi.');
+    throw new Error(t('auth.errNoSupabase'));
   }
 
   const check = validateUsername(rawUsername);
   if (!check.valid) throw new Error(check.error);
+
+  if (!password || String(password).length < 8) {
+    throw new Error(t('auth.passwordErr'));
+  }
+
+  // Cek keunikan username sebelum registrasi
+  const avail = await checkUsernameAvailability(check.username);
+  if (avail.checked && !avail.available) {
+    const dupErr = new Error(t('auth.errUsernameTaken'));
+    dupErr.code = 'USERNAME_TAKEN';
+    throw dupErr;
+  }
 
   const cleanName = String(fullName || '').trim().slice(0, 40) || 'Player Baru';
   const birthYear = ageToBirthYear(age);
@@ -191,7 +246,21 @@ export async function signUpWithUsername({ fullName, username: rawUsername, pass
     },
   });
 
-  if (error) throw new Error(mapAuthErrorMessage(error));
+  if (error) {
+    const rawMsg = String(error?.message || '');
+    const mappedErr = new Error(mapAuthErrorMessage(error));
+    if (/user already registered|already exists|duplicate key|profiles_username_key|username_taken/i.test(rawMsg)) {
+      mappedErr.code = 'USERNAME_TAKEN';
+    }
+    throw mappedErr;
+  }
+
+  // Anti-enumeration guard: Supabase mengembalikan identities kosong jika email sudah terdaftar
+  if (Array.isArray(data?.user?.identities) && data.user.identities.length === 0) {
+    const dupErr = new Error(t('auth.errUsernameTaken'));
+    dupErr.code = 'USERNAME_TAKEN';
+    throw dupErr;
+  }
 
   // Jika Confirm email dinonaktifkan di Supabase, session langsung aktif.
   // Fallback: jika trigger auto-confirm SQL sudah mengisi email_confirmed_at,
