@@ -9,6 +9,7 @@
 // ============================================================================
 
 import * as THREE from 'three';
+import { unlockMedalAudio, playMedalBeast360Sfx } from './medalSfx.js';
 
 const isMobileGpu =
   /Android|iPhone|iPad|Mobile|;\s*wv\)/i.test(navigator.userAgent || '') ||
@@ -35,10 +36,27 @@ function createSafeRenderer(container, { preserveDrawingBuffer = false } = {}) {
   }
 }
 
-/** Palet warna & metadata medali Guild RPG per Rank (F -> S) */
+/** Palet warna & metadata medali Guild RPG per Rank (? -> F -> S) */
 function getGuildMedalPalette(rankInfo) {
   const rank = String(rankInfo?.rank || 'F').toUpperCase();
   const palettes = {
+    '?': {
+      rank: '?',
+      label: 'Unknown',
+      beast: 'Terkunci',
+      rim: '#334155',
+      rimEmissive: '#0F172A',
+      accent: '#64748B',
+      enamelInner: '#111827',
+      enamelOuter: '#030712',
+      border: '#475569',
+      letterTop: '#CBD5E1',
+      letterBottom: '#475569',
+      star: '#475569',
+      stars: 0,
+      medalImage: null,
+      isMystery: true,
+    },
     F: {
       rank: 'F',
       label: 'Pemula',
@@ -324,6 +342,112 @@ function createGuildMedalBackTexture(rankInfo) {
   return texture;
 }
 
+/** Tekstur 512x512 gelap misteri untuk mode tamu sebelum login (Rank ? • Unknown) */
+function createMysteryMedalTexture() {
+  const size = 512;
+  const cx = size / 2;
+  const cy = size / 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  // Pitch-dark slate radial enamel
+  const bg = ctx.createRadialGradient(cx, cy - 35, 16, cx, cy, size * 0.52);
+  bg.addColorStop(0, '#1E293B');
+  bg.addColorStop(0.55, '#0B1120');
+  bg.addColorStop(1, '#020617');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle dark forged metal rings
+  for (let r = 82; r <= 228; r += 20) {
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Outer engraved dark iron rim
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 224, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 3;
+  ctx.globalAlpha = 0.7;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 200, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // Inner dark shadow shield silhouette
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 135);
+  ctx.lineTo(cx + 112, cy - 92);
+  ctx.lineTo(cx + 94, cy + 48);
+  ctx.lineTo(cx, cy + 128);
+  ctx.lineTo(cx - 94, cy + 48);
+  ctx.lineTo(cx - 112, cy - 92);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(71, 85, 105, 0.65)';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.restore();
+
+  // Prominent mysterious '?' emblem
+  const qGrad = ctx.createLinearGradient(cx, cy - 110, cx, cy + 85);
+  qGrad.addColorStop(0, '#E2E8F0');
+  qGrad.addColorStop(0.55, '#94A3B8');
+  qGrad.addColorStop(1, '#334155');
+
+  ctx.save();
+  ctx.font = '900 228px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = 'rgba(2, 6, 23, 0.92)';
+  ctx.strokeText('?', cx, cy - 4);
+  ctx.shadowColor = 'rgba(148, 163, 184, 0.35)';
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = qGrad;
+  ctx.fillText('?', cx, cy - 4);
+  ctx.restore();
+
+  // Bottom dark pill: RANK ? • UNKNOWN
+  ctx.save();
+  const pillW = 290;
+  const pillH = 42;
+  const pillX = cx - pillW / 2;
+  const pillY = cy + 124;
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, 21);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.font = '800 19px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillText('RANK ? • UNKNOWN', cx, pillY + pillH / 2 + 1);
+  ctx.restore();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** Membuat bump map grayscale dari HTMLImageElement agar pencahayaan relief 3D hidup */
 function createBumpTextureFromImage(img) {
   try {
@@ -356,8 +480,8 @@ function createBumpTextureFromImage(img) {
 /** Membangun siluet ExtrudeGeometry 3D unik untuk tiap Rank F–S */
 function createRankBackingShape(rank) {
   const shape = new THREE.Shape();
-  if (rank === 'F') {
-    // 5-point heraldic shield (Anak Macan)
+  if (rank === '?' || rank === 'F') {
+    // 5-point heraldic shield (Unknown / Anak Macan)
     shape.moveTo(0, 0.86);
     shape.lineTo(0.74, 0.62);
     shape.lineTo(0.62, -0.34);
@@ -573,14 +697,26 @@ export class RankEmblemScene {
     this.frontFace.visible = false;
     this.medalGroup.add(this.frontFace);
 
+    // Sisi depan & belakang lingkaran khusus mode misteri gelap '?' (mode tamu sebelum login)
+    const faceDiscGeo = new THREE.CircleGeometry(0.76, 48);
+    this.mysteryTexture = null;
+    this.mysteryFrontMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      metalness: 0.35,
+      roughness: 0.38,
+    });
+    this.mysteryFrontFace = new THREE.Mesh(faceDiscGeo, this.mysteryFrontMat);
+    this.mysteryFrontFace.position.z = 0.088;
+    this.mysteryFrontFace.visible = false;
+    this.medalGroup.add(this.mysteryFrontFace);
+
     // Sisi belakang Engraved Guild Backplate (tampak saat diputar 180°)
-    const backGeo = new THREE.CircleGeometry(0.76, 48);
     this.backMaterial = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       metalness: 0.26,
       roughness: 0.34,
     });
-    this.backFace = new THREE.Mesh(backGeo, this.backMaterial);
+    this.backFace = new THREE.Mesh(faceDiscGeo, this.backMaterial);
     this.backFace.position.z = -0.105;
     this.backFace.rotation.y = Math.PI;
     this.medalGroup.add(this.backFace);
@@ -695,7 +831,15 @@ export class RankEmblemScene {
       roughness: 0.22,
     });
 
-    if (rankCode === 'F') {
+    if (rankCode === '?') {
+      // 4 dark iron corner rivets for locked mystery shield
+      const studGeo = new THREE.SphereGeometry(0.052, 10, 10);
+      [[-0.68, 0.56], [0.68, 0.56], [-0.56, -0.3], [0.56, -0.3]].forEach(([x, y]) => {
+        const stud = new THREE.Mesh(studGeo, accentMat.clone());
+        stud.position.set(x, y, 0.02);
+        this.ornamentGroup.add(stud);
+      });
+    } else if (rankCode === 'F') {
       // 4 rivet sudut perisai tembaga
       const studGeo = new THREE.SphereGeometry(0.055, 10, 10);
       [[-0.68, 0.56], [0.68, 0.56], [-0.56, -0.3], [0.56, -0.3]].forEach(([x, y]) => {
@@ -797,7 +941,9 @@ export class RankEmblemScene {
 
   bindTouchRotation() {
     const el = this.renderer.domElement;
+    this.spin360Accum = 0;
     const onStart = (x, y) => {
+      unlockMedalAudio();
       this.isDragging = true;
       this.lastX = x;
       this.lastY = y;
@@ -806,8 +952,17 @@ export class RankEmblemScene {
       if (!this.isDragging) return;
       const dx = x - this.lastX;
       const dy = y - this.lastY;
-      this.targetRotY += dx * 0.014;
+      const deltaAngle = dx * 0.022;
+      this.targetRotY += deltaAngle;
       this.targetRotX = Math.max(-0.85, Math.min(0.85, this.targetRotX + dy * 0.009));
+
+      // Akumulasi rotasi horizontal: suara hewan HANYA bunyi ketika genap 360° (2π rad)
+      this.spin360Accum += Math.abs(deltaAngle);
+      if (this.spin360Accum >= Math.PI * 2) {
+        this.spin360Accum -= Math.PI * 2;
+        playMedalBeast360Sfx(this.currentRankCode);
+      }
+
       this.lastX = x;
       this.lastY = y;
     };
@@ -834,13 +989,14 @@ export class RankEmblemScene {
     if (!this.renderer) return;
 
     const pal = getGuildMedalPalette(rankInfo);
+    const isMystery = Boolean(pal.isMystery);
     const primaryColor = new THREE.Color(pal.rim);
     const secondaryColor = new THREE.Color(pal.rimEmissive);
     const accentColor = new THREE.Color(pal.accent);
 
     this.rimMaterial.color.copy(primaryColor);
     this.rimMaterial.emissive.copy(secondaryColor);
-    this.rimMaterial.emissiveIntensity = 0.28 + (rankInfo.tier || 0) * 0.055;
+    this.rimMaterial.emissiveIntensity = isMystery ? 0.14 : 0.28 + (rankInfo.tier || 0) * 0.055;
 
     for (const m of this.depthSliceMats) {
       m.color.copy(primaryColor).multiplyScalar(0.75);
@@ -848,10 +1004,15 @@ export class RankEmblemScene {
     }
 
     this.ringMat1.color.copy(primaryColor);
+    this.ringMat1.opacity = isMystery ? 0.34 : 0.52;
     this.ringMat2.color.copy(secondaryColor);
+    this.ringMat2.opacity = isMystery ? 0.22 : 0.34;
     this.particleMat.color.copy(pal.rank === 'S' ? accentColor : primaryColor);
-    this.keyLight.color.copy(primaryColor);
-    this.rimLight.color.copy(pal.rank === 'S' ? new THREE.Color('#38BDF8') : secondaryColor);
+    this.particleMat.opacity = isMystery ? 0.35 : 0.72;
+    this.keyLight.color.copy(isMystery ? new THREE.Color('#64748B') : primaryColor);
+    this.rimLight.color.copy(
+      pal.rank === 'S' ? new THREE.Color('#38BDF8') : isMystery ? new THREE.Color('#334155') : secondaryColor
+    );
 
     const rankKey = `${pal.rank}|${rankInfo.label || pal.label}|${pal.beast}`;
     const rankChanged = this.currentRankKey !== rankKey;
@@ -859,14 +1020,34 @@ export class RankEmblemScene {
 
     if (rankChanged) {
       this.currentRankKey = rankKey;
+      this.spin360Accum = 0;
+      this.tier = rankInfo.tier ?? 0;
+      this.rebuildMedalGeometry(pal.rank, primaryColor, secondaryColor, accentColor);
+
+      if (isMystery) {
+        if (!this.mysteryTexture) {
+          this.mysteryTexture = createMysteryMedalTexture();
+        }
+        this.mysteryFrontMat.map = this.mysteryTexture;
+        this.mysteryFrontMat.needsUpdate = true;
+        this.mysteryFrontFace.visible = true;
+
+        if (this.backTexture) this.backTexture.dispose();
+        this.backTexture = null;
+        this.backMaterial.map = this.mysteryTexture;
+        this.backMaterial.needsUpdate = true;
+
+        this.frontFace.visible = false;
+        for (const s of this.depthSlices) s.visible = false;
+        return;
+      }
+
+      this.mysteryFrontFace.visible = false;
       const nextBackTex = createGuildMedalBackTexture(rankInfo);
       if (this.backTexture) this.backTexture.dispose();
       this.backTexture = nextBackTex;
       this.backMaterial.map = nextBackTex;
       this.backMaterial.needsUpdate = true;
-
-      this.tier = rankInfo.tier ?? 0;
-      this.rebuildMedalGeometry(pal.rank, primaryColor, secondaryColor, accentColor);
 
       // Hide previous relief briefly while switching to avoid stale image flash
       this.frontFace.visible = false;

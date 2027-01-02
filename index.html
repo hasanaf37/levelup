@@ -216,7 +216,12 @@
 
         <div class="form-group">
           <label for="authPassword" class="form-label">Password</label>
-          <input id="authPassword" type="password" class="form-input" placeholder="Minimal 6 karakter" minlength="6" required autocomplete="current-password">
+          <div class="password-input-wrap">
+            <input id="authPassword" type="password" class="form-input" placeholder="Minimal 8 karakter" minlength="8" required autocomplete="current-password">
+            <button type="button" id="toggleAuthPasswordBtn" class="password-toggle-btn" aria-label="Tampilkan password" aria-pressed="false">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
         </div>
 
         <div id="authAgeGroup" class="form-group hidden">
@@ -422,6 +427,17 @@
             Minimal durasi valid <strong>10 detik</strong>. Bonus repetisi Fisik otomatis tervalidasi (<strong>auto ceklis</strong>) setelah durasi mencapai <strong>1 menit</strong>. Timer otomatis dijeda jika Anda keluar dari aplikasi.
           </p>
         </div>
+
+        <!-- History Latihan (Dipindah dari Tab Latihan ke bawah Tab Progress) -->
+        <div class="card history-card-secondary form-stack">
+          <div class="section-heading">
+            <h3 class="section-title"><i data-lucide="history"></i> History Latihan</h3>
+            <span id="historySessionCount" class="badge badge-rank">0 sesi</span>
+          </div>
+
+          <div id="workoutHistoryList" class="history-list" aria-label="Riwayat latihan"></div>
+          <p id="workoutHistoryEmpty" class="section-subtitle">Belum ada riwayat latihan. Selesaikan latihan di tab Progress untuk melihat history.</p>
+        </div>
       </section>
 
       <!-- ==================== TAB 3: LEVEL (DEFAULT HOME) ================== -->
@@ -449,24 +465,24 @@
           <div class="rank-hero-glow"></div>
 
           <div id="rankCanvasWrap" class="rank-canvas-wrap" aria-label="Emblem 3D Rank interaktif">
-            <div id="rank3dFallback" class="rank-3d-fallback hidden">F</div>
+            <div id="rank3dFallback" class="rank-3d-fallback hidden">?</div>
             <span class="rank-canvas-hint">Geser putar • Ketuk lihat Rank</span>
           </div>
 
           <div class="rank-meta">
-            <p class="player-greeting">Halo, <strong id="heroPlayerName">Player Baru</strong></p>
+            <p id="heroGreeting" class="player-greeting"><span id="heroGreetingPrefix"></span><strong id="heroPlayerName">Unknown</strong></p>
             <div class="rank-badge-row">
               <button type="button" id="heroRankPill" class="rank-letter-pill rank-pill-btn" aria-label="Lihat daftar semua Rank dan syarat EXP" title="Ketuk untuk lihat daftar Rank">
-                <span id="heroRankPillText">Rank F (Pemula)</span>
+                <span id="heroRankPillText">Rank ? (Unknown)</span>
                 <i data-lucide="chevron-right"></i>
               </button>
-              <span id="heroLevelPill" class="level-number-pill">LV 1</span>
+              <span id="heroLevelPill" class="level-number-pill">LVL 0</span>
             </div>
 
             <div class="exp-progress-box">
               <div class="exp-progress-labels">
-                <span>Progress EXP ke LV <strong id="heroNextLevel">2</strong></span>
-                <span><strong id="heroExpProgressText">0 / 50 EXP</strong></span>
+                <span id="heroExpNextLabel"><span id="heroExpLabelPrefix">Progress EXP • </span><strong id="heroNextLevel">LVL 0</strong></span>
+                <span><strong id="heroExpProgressText">0 / 0 EXP</strong></span>
               </div>
               <div class="exp-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="heroExpProgressBarTrack">
                 <div id="heroExpBarFill" class="exp-bar-fill"></div>
@@ -736,17 +752,6 @@
             <span>Simpan &amp; Mulai Latihan IQ</span>
           </button>
         </form>
-
-        <!-- History Latihan (Riwayat Tanggal, EXP & Status) -->
-        <div class="card history-card-secondary form-stack">
-          <div class="section-heading">
-            <h3 class="section-title"><i data-lucide="history"></i> History Latihan</h3>
-            <span id="historySessionCount" class="badge badge-rank">0 sesi</span>
-          </div>
-
-          <div id="workoutHistoryList" class="history-list" aria-label="Riwayat latihan"></div>
-          <p id="workoutHistoryEmpty" class="section-subtitle">Belum ada riwayat latihan. Selesaikan latihan di tab Progress untuk melihat history.</p>
-        </div>
       </section>
 
       <!-- ==================== TAB 5: PROFIL (SOLO LEVELING STATUS) ======== -->
@@ -900,12 +905,16 @@
     <!-- Fixed 5-Tab Bottom Navigation (Mandatory Order: Rank, Progress, Level, Latihan, Profil) -->
     <nav class="bottom-nav" aria-label="Navigasi utama">
       <button type="button" class="nav-item" data-tab="rank" aria-current="false">
-        <i data-lucide="trophy"></i>
+        <span class="nav-icon-orb">
+          <i data-lucide="trophy"></i>
+        </span>
         <span>Rank</span>
       </button>
 
       <button type="button" class="nav-item" data-tab="progress" aria-current="false">
-        <i data-lucide="timer"></i>
+        <span class="nav-icon-orb">
+          <i data-lucide="timer"></i>
+        </span>
         <span>Progress</span>
       </button>
 
@@ -917,12 +926,16 @@
       </button>
 
       <button type="button" class="nav-item" data-tab="latihan" aria-current="false">
-        <i data-lucide="dumbbell"></i>
+        <span class="nav-icon-orb">
+          <i data-lucide="dumbbell"></i>
+        </span>
         <span>Latihan</span>
       </button>
 
       <button type="button" class="nav-item" data-tab="profil" aria-current="false">
-        <i data-lucide="user"></i>
+        <span class="nav-icon-orb">
+          <i data-lucide="user"></i>
+        </span>
         <span>Profil</span>
       </button>
     </nav>
@@ -1231,6 +1244,29 @@
     <div id="logoutStandbyBox" class="sl-standby-box hidden">
       <p class="sl-standby-text">Sesi telah ditutup. Kamu dapat menutup jendela aplikasi ini.</p>
       <button type="button" id="reopenAfterLogoutBtn" class="btn sl-btn-no">Buka Kembali LevelUP</button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- OVERLAY SINEMATIK: SELAMAT DATANG (SOLO LEVELING LOGIN / DAFTAR)      -->
+  <!-- ===================================================================== -->
+  <div id="welcomeSlOverlay" class="sl-welcome-overlay hidden" aria-live="polite">
+    <div class="sl-welcome-aura" aria-hidden="true"></div>
+    <div class="sl-welcome-window">
+      <div class="sl-scanlines" aria-hidden="true"></div>
+      <span class="sl-corner tl" aria-hidden="true"></span>
+      <span class="sl-corner tr" aria-hidden="true"></span>
+      <span class="sl-corner bl" aria-hidden="true"></span>
+      <span class="sl-corner br" aria-hidden="true"></span>
+      <div class="sl-system-header">
+        <span class="sl-exclaim" aria-hidden="true">!</span>
+        <span id="welcomeSlTag" class="sl-system-tag">SYSTEM • PLAYER AWAKENING</span>
+      </div>
+      <h2 id="welcomeSlTitle" class="sl-welcome-title">Selamat Datang</h2>
+      <p id="welcomeSlSub" class="sl-welcome-sub">AKSES DITERIMA • MEMASUKI SISTEM LEVELUP...</p>
+      <div class="sl-welcome-bar-track" aria-hidden="true">
+        <div class="sl-welcome-bar-fill"></div>
+      </div>
     </div>
   </div>
 

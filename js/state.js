@@ -851,6 +851,25 @@ export function getLevelProgress(totalExp) {
 }
 
 /**
+ * Status Rank misteri gelap untuk mode tamu sebelum login (Rank ? • Unknown • LVL 0)
+ */
+export const GUEST_UNKNOWN_RANK = {
+  rank: '?',
+  label: 'Unknown',
+  beast: 'Terkunci',
+  minLevel: 0,
+  maxLevel: 0,
+  minExp: 0,
+  color: '#334155',
+  secondary: '#0F172A',
+  tier: -1,
+  stars: 0,
+  medalImage: null,
+  isMystery: true,
+  perk: 'Login untuk membuka Rank & Medali 3D',
+};
+
+/**
  * Daftar lengkap seluruh Rank RPG beserta rentang Level, EXP minimum, dan benefit.
  */
 export const RANK_TIERS = [

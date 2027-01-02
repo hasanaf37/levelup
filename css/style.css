@@ -431,23 +431,42 @@ img {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 6px 2px;
+  gap: 2px;
+  padding: 4px 2px;
   color: var(--text-secondary);
-  font-size: 0.68rem;
+  font-size: 0.67rem;
   font-weight: 600;
   border-radius: var(--radius-md);
   transition: color 0.18s ease, transform 0.15s ease;
 }
 
+.nav-icon-orb {
+  width: 40px;
+  height: 34px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: inherit;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease, box-shadow 0.25s ease, color 0.2s ease;
+}
+
 .nav-item svg {
-  width: 21px;
-  height: 21px;
+  width: 20px;
+  height: 20px;
   transition: transform 0.18s ease;
 }
 
 .nav-item.active {
   color: var(--accent-primary);
+  font-weight: 700;
+}
+
+.nav-item.active .nav-icon-orb {
+  background: var(--accent-gradient);
+  color: #FFFFFF;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px -6px rgba(56, 189, 248, 0.58);
 }
 
 .nav-item.active svg {
@@ -474,8 +493,16 @@ img {
   background: var(--bg-surface);
   border: 2px solid var(--border-strong);
   color: var(--text-secondary);
-  box-shadow: 0 8px 20px rgba(2, 6, 23, 0.35);
+  box-shadow: 0 6px 14px rgba(2, 6, 23, 0.25);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease, box-shadow 0.25s ease, color 0.2s ease;
+}
+
+.nav-item-center:not(.active) .nav-center-orb {
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border-color: var(--border-strong);
+  box-shadow: 0 6px 14px rgba(2, 6, 23, 0.25);
+  transform: none;
 }
 
 .nav-center-orb svg {
@@ -5093,3 +5120,163 @@ html.is-native-app .app-header {
 .toast.warning svg { color: var(--color-warning); }
 .toast.error svg   { color: var(--color-danger); }
 .toast.info svg    { color: var(--accent-primary); }
+
+/* ---------- Password Show/Hide Eye Toggle ---------- */
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-wrap .form-input {
+  width: 100%;
+  padding-right: 46px;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 6px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: rgba(148, 163, 184, 0.92);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.password-toggle-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.password-toggle-btn:hover,
+.password-toggle-btn:focus-visible {
+  color: #38BDF8;
+  background: rgba(56, 189, 248, 0.14);
+  outline: none;
+}
+
+/* ---------- Solo Leveling Welcome Transition Overlay ---------- */
+.sl-welcome-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 42%, rgba(14, 165, 233, 0.24) 0%, rgba(2, 6, 23, 0.97) 68%);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.sl-welcome-overlay.is-active {
+  opacity: 1;
+}
+
+.sl-welcome-overlay.is-exit {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sl-welcome-aura {
+  position: absolute;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.34) 0%, rgba(79, 70, 229, 0.14) 45%, transparent 72%);
+  pointer-events: none;
+  animation: slWelcomePulse 2s ease-in-out infinite;
+}
+
+.sl-welcome-window {
+  position: relative;
+  width: 100%;
+  max-width: 370px;
+  padding: 30px 24px 26px;
+  border-radius: 14px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(10, 22, 44, 0.95) 0%, rgba(6, 13, 28, 0.97) 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.68);
+  box-shadow:
+    0 0 38px rgba(14, 165, 233, 0.36),
+    inset 0 0 28px rgba(56, 189, 248, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  transform: scale(0.88) translateY(14px);
+  opacity: 0;
+  transition: transform 0.46s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.38s ease;
+}
+
+.sl-welcome-overlay.is-active .sl-welcome-window {
+  transform: scale(1) translateY(0);
+  opacity: 1;
+}
+
+.sl-welcome-overlay.is-exit .sl-welcome-window {
+  transform: scale(1.04) translateY(-8px);
+  opacity: 0;
+}
+
+.sl-welcome-window > *:not(.sl-scanlines):not(.sl-corner) {
+  position: relative;
+  z-index: 2;
+}
+
+.sl-welcome-title {
+  margin: 4px 0 0;
+  font-size: 1.55rem;
+  font-weight: 800;
+  line-height: 1.24;
+  letter-spacing: -0.01em;
+  color: #F0F9FF;
+  text-shadow: 0 0 20px rgba(56, 189, 248, 0.72), 0 0 4px rgba(255, 255, 255, 0.6);
+  word-break: break-word;
+}
+
+.sl-welcome-sub {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #7DD3FC;
+  text-transform: uppercase;
+}
+
+.sl-welcome-bar-track {
+  margin-top: 8px;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.18);
+  overflow: hidden;
+}
+
+.sl-welcome-bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38BDF8 0%, #818CF8 65%, #E0F2FE 100%);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.8);
+}
+
+.sl-welcome-overlay.is-active .sl-welcome-bar-fill {
+  animation: slWelcomeBarFill 1.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes slWelcomeBarFill {
+  from { width: 0%; }
+  to   { width: 100%; }
+}
+
+@keyframes slWelcomePulse {
+  0%, 100% { transform: scale(0.95); opacity: 0.65; }
+  50%      { transform: scale(1.1);  opacity: 0.95; }
+}
