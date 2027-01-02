@@ -14,18 +14,28 @@
   <link rel="icon" type="image/png" href="./assets/app-icon.png">
   <link rel="apple-touch-icon" href="./assets/app-icon.png">
 
-  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono (non-blocking) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  </noscript>
 
-  <!-- Intro Splash Guard: lewati animasi saat refresh / sudah diputar di sesi ini -->
+  <!-- Native App Detection + Intro Splash Guard -->
   <script>
     try {
+      var isNative =
+        (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+        /Capacitor|;\s*wv\)/i.test(navigator.userAgent || '');
+      if (isNative) {
+        document.documentElement.classList.add('is-native-app');
+      }
       var navEntry = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
       var isReload = navEntry ? navEntry.type === 'reload' : (performance.navigation && performance.navigation.type === 1);
       if (isReload || sessionStorage.getItem('levelup_intro_played') === '1') {
         document.documentElement.classList.add('skip-intro');
+        window.__levelupIntroDone = true;
       }
     } catch (e) {}
   </script>
@@ -59,22 +69,30 @@
         id="introSplashVideo"
         class="intro-splash-video"
         src="./assets/intro.mp4"
+        poster="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='100%25' height='100%25' fill='%2311151A'/%3E%3C/svg%3E"
+        autoplay
         muted
         playsinline
+        disablepictureinpicture
+        disableremoteplayback
+        controlslist="nodownload noplaybackrate noremoteplayback nofullscreen"
         preload="auto"
       ></video>
-      <button type="button" id="skipIntroBtn" class="intro-skip-btn" aria-label="Lewati animasi pembuka">
-        <span>Lewati</span>
-        <i data-lucide="chevron-right"></i>
-      </button>
     </div>
   </div>
   <script>
     (function () {
       var splash = document.getElementById('introSplash');
       var video = document.getElementById('introSplashVideo');
-      var skipBtn = document.getElementById('skipIntroBtn');
       if (!splash || !video) return;
+
+      function notifyIntroDone() {
+        if (window.__levelupIntroDone) return;
+        window.__levelupIntroDone = true;
+        try {
+          window.dispatchEvent(new CustomEvent('levelup:intro-done'));
+        } catch (e) {}
+      }
 
       if (document.documentElement.classList.contains('skip-intro')) {
         splash.classList.add('hidden');
@@ -83,6 +101,7 @@
           video.removeAttribute('src');
           video.load();
         } catch (e) {}
+        notifyIntroDone();
         return;
       }
 
@@ -93,9 +112,16 @@
       video.muted = true;
       video.playsInline = true;
       video.loop = false;
+      video.controls = false;
 
       var dismissed = false;
       var fallbackTimer = null;
+
+      function markPlaying() {
+        if (!dismissed) {
+          video.classList.add('is-playing');
+        }
+      }
 
       function dismissIntro() {
         if (dismissed) return;
@@ -105,25 +131,32 @@
           fallbackTimer = null;
         }
         splash.classList.add('is-exiting');
+        notifyIntroDone();
         setTimeout(function () {
-          try { video.pause(); } catch (e) {}
+          try {
+            video.pause();
+            video.removeAttribute('src');
+            video.load();
+          } catch (e) {}
           splash.classList.add('hidden');
           document.documentElement.classList.add('skip-intro');
-        }, 560);
+        }, 420);
       }
 
+      video.addEventListener('playing', markPlaying, { once: true });
+      video.addEventListener('loadeddata', function () {
+        if (video.currentTime > 0) markPlaying();
+      });
       video.addEventListener('ended', dismissIntro, { once: true });
       video.addEventListener('error', dismissIntro, { once: true });
       video.addEventListener('timeupdate', function () {
+        if (video.currentTime > 0.02) markPlaying();
         if (video.duration > 0 && video.currentTime >= video.duration - 0.08) {
           dismissIntro();
         }
       });
-      if (skipBtn) {
-        skipBtn.addEventListener('click', dismissIntro, { once: true });
-      }
 
-      fallbackTimer = setTimeout(dismissIntro, 4500);
+      fallbackTimer = setTimeout(dismissIntro, 4200);
       var playPromise = video.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(dismissIntro);
@@ -313,6 +346,23 @@
           <div id="timerFisikTargetBox" class="fisik-target-box hidden">
             <div id="timerExerciseVisual" class="timer-exercise-visual hw-stage hidden">
               <div id="timerExerciseSvgHost" class="timer-exercise-svg-host" role="img" aria-label="Animasi gerakan latihan"></div>
+              <video
+                id="timerExerciseVideo"
+                class="timer-exercise-video hidden"
+                muted
+                loop
+                playsinline
+                disablepictureinpicture
+                disableremoteplayback
+                controlslist="nodownload noplaybackrate noremoteplayback nofullscreen"
+                preload="metadata"
+              ></video>
+              <img
+                id="timerExerciseImage"
+                class="timer-exercise-image hidden"
+                alt="Panduan gerakan latihan"
+                loading="lazy"
+              >
               <span class="exercise-energy-ring" aria-hidden="true"></span>
               <span id="timerMoveStepBadge" class="hw-step-badge">GERAKAN 1/2</span>
               <span id="timerMoveCountdownBadge" class="hw-countdown-badge">00:30</span>
@@ -376,8 +426,11 @@
 
       <!-- ==================== TAB 3: LEVEL (DEFAULT HOME) ================== -->
       <section id="tab-level" class="tab-view active" aria-label="Status Level dan Statistik">
-        <!-- First-Time Onboarding / Daily Motivation Card -->
-        <div id="onboardingBanner" class="onboarding-banner hidden">
+        <!-- First-Time Onboarding / Daily Motivation Card (Tap anywhere to minimize) -->
+        <div id="onboardingBanner" class="onboarding-banner hidden" role="region" aria-label="Sapaan dan motivasi harian" aria-expanded="true" tabindex="0">
+          <span class="onboarding-collapse-pill" aria-hidden="true">
+            <i data-lucide="chevron-up"></i>
+          </span>
           <span class="onboarding-tag">
             <i data-lucide="sparkles"></i>
             <span id="onboardingTagText">Petualangan Dimulai</span>
@@ -385,19 +438,19 @@
           <h2 id="onboardingTitle" class="onboarding-title">Mulai LevelUP Dirimu Sekarang!</h2>
           <p id="onboardingDesc" class="onboarding-desc">Catat sesi latihan Fisik atau IQ pertamamu dan lihat EXP, Level, serta 3D Emblem Rank milikmu berkembang.</p>
           <blockquote id="onboardingSlogan" class="onboarding-slogan hidden"></blockquote>
-          <button type="button" id="onboardingCtaBtn" class="btn btn-primary btn-full">
+          <button type="button" id="onboardingCtaBtn" class="btn btn-primary btn-full onboarding-cta-btn">
             <i data-lucide="rocket"></i>
             <span id="onboardingCtaText">Buat Latihan Pertamaku</span>
           </button>
         </div>
 
-        <!-- Rank Hero & 3D Emblem -->
-        <div id="rankHeroCard" class="card rank-hero-card">
+        <!-- Rank Hero & 3D Emblem (Tap anywhere on card to open Rank Guide) -->
+        <div id="rankHeroCard" class="card rank-hero-card is-clickable-card" role="button" tabindex="0" aria-label="Ketuk kartu untuk melihat Daftar Rank dan syarat EXP">
           <div class="rank-hero-glow"></div>
 
           <div id="rankCanvasWrap" class="rank-canvas-wrap" aria-label="Emblem 3D Rank interaktif">
             <div id="rank3dFallback" class="rank-3d-fallback hidden">F</div>
-            <span class="rank-canvas-hint">Geser untuk putar 3D</span>
+            <span class="rank-canvas-hint">Geser putar • Ketuk lihat Rank</span>
           </div>
 
           <div class="rank-meta">
@@ -422,43 +475,55 @@
           </div>
         </div>
 
-        <!-- 2x2 Stats Grid -->
+        <!-- 2x2 Stats Grid (Tap any card for Solo Leveling detail analysis) -->
         <div class="stats-grid">
-          <div class="stat-card">
+          <button type="button" class="stat-card stat-card-btn" data-stat-key="time" aria-label="Lihat rincian Total Waktu">
             <div class="stat-icon-row">
               <span class="stat-label">Total Waktu</span>
               <span class="stat-icon"><i data-lucide="clock"></i></span>
             </div>
             <span id="statTotalTime" class="stat-value">0j 0m</span>
-            <span class="stat-note">Durasi latihan tervalidasi</span>
-          </div>
+            <span class="stat-note-row">
+              <span class="stat-note">Durasi latihan tervalidasi</span>
+              <i data-lucide="chevron-right"></i>
+            </span>
+          </button>
 
-          <div class="stat-card">
+          <button type="button" class="stat-card stat-card-btn" data-stat-key="exp" aria-label="Lihat rincian Total EXP">
             <div class="stat-icon-row">
               <span class="stat-label">Total EXP</span>
               <span class="stat-icon amber"><i data-lucide="zap"></i></span>
             </div>
             <span id="statTotalExp" class="stat-value">0</span>
-            <span class="stat-note">1 menit = 10 EXP</span>
-          </div>
+            <span class="stat-note-row">
+              <span class="stat-note">1 menit = 10 EXP</span>
+              <i data-lucide="chevron-right"></i>
+            </span>
+          </button>
 
-          <div class="stat-card">
+          <button type="button" class="stat-card stat-card-btn" data-stat-key="sessions" aria-label="Lihat rincian Sesi Selesai">
             <div class="stat-icon-row">
               <span class="stat-label">Sesi Selesai</span>
               <span class="stat-icon green"><i data-lucide="check-circle"></i></span>
             </div>
             <span id="statTotalSessions" class="stat-value">0</span>
-            <span class="stat-note">Total aktivitas tercatat</span>
-          </div>
+            <span class="stat-note-row">
+              <span class="stat-note">Total aktivitas tercatat</span>
+              <i data-lucide="chevron-right"></i>
+            </span>
+          </button>
 
-          <div class="stat-card">
+          <button type="button" class="stat-card stat-card-btn" data-stat-key="ratio" aria-label="Lihat rincian Rasio Fokus Fisik vs IQ">
             <div class="stat-icon-row">
               <span class="stat-label">Rasio Fokus</span>
               <span class="stat-icon indigo"><i data-lucide="scale"></i></span>
             </div>
             <span id="statFocusRatio" class="stat-value">0% / 0%</span>
-            <span class="stat-note">Fisik vs IQ</span>
-          </div>
+            <span class="stat-note-row">
+              <span class="stat-note">Fisik vs IQ</span>
+              <i data-lucide="chevron-right"></i>
+            </span>
+          </button>
         </div>
 
         <!-- Chart 1: 7-Day Activity Trend -->
@@ -684,61 +749,150 @@
         </div>
       </section>
 
-      <!-- ==================== TAB 5: PROFIL (SETTINGS) ===================== -->
-      <section id="tab-profil" class="tab-view" aria-label="Profil dan Pengaturan">
-        <div class="card profile-hero">
-          <input id="avatarFileInput" type="file" accept="image/*" class="sr-only">
-          <button type="button" id="avatarPickerBtn" class="avatar-picker-btn" aria-label="Ubah foto profil dari galeri">
-            <div id="profileAvatarInner" class="avatar-picker-inner">P</div>
-            <span class="avatar-camera-badge"><i data-lucide="camera"></i></span>
-          </button>
-          <div>
-            <h2 id="profileDisplayName" class="section-title" style="justify-content: center;">Player Baru</h2>
-            <p id="profileEmail" class="section-subtitle">player@levelup.app</p>
+      <!-- ==================== TAB 5: PROFIL (SOLO LEVELING STATUS) ======== -->
+      <section id="tab-profil" class="tab-view" aria-label="Profil dan Status Player">
+        <!-- Main Hunter Status Window -->
+        <div class="sl-profile-window">
+          <div class="sl-scanlines" aria-hidden="true"></div>
+          <span class="sl-corner tl" aria-hidden="true"></span>
+          <span class="sl-corner tr" aria-hidden="true"></span>
+          <span class="sl-corner bl" aria-hidden="true"></span>
+          <span class="sl-corner br" aria-hidden="true"></span>
+
+          <div class="sl-system-header">
+            <span class="sl-exclaim" aria-hidden="true">!</span>
+            <span class="sl-system-tag">STATUS • PLAYER PROFILE</span>
           </div>
-          <span id="profileRankBadge" class="badge badge-rank">Rank F • Pemula • LV 1</span>
-          <p class="form-hint">Ketuk foto untuk unggah dari galeri (maks. 2 MB)</p>
+
+          <div class="sl-profile-identity">
+            <input id="avatarFileInput" type="file" accept="image/*" class="sr-only">
+            <button type="button" id="avatarPickerBtn" class="avatar-picker-btn sl-avatar-btn" aria-label="Ubah foto profil dari galeri">
+              <span class="sl-avatar-halo" aria-hidden="true"></span>
+              <div id="profileAvatarInner" class="avatar-picker-inner">P</div>
+              <span class="avatar-camera-badge"><i data-lucide="camera"></i></span>
+            </button>
+
+            <h2 id="profileDisplayName" class="sl-hunter-name">Player Baru</h2>
+            <p id="profileEmail" class="sl-hunter-handle">@player</p>
+            <span id="profileRankBadge" class="sl-rank-pill">Rank F • Pemula • LV 1</span>
+            <p class="sl-avatar-hint">Ketuk avatar untuk ubah foto dari galeri (maks. 2 MB)</p>
+          </div>
+
+          <!-- Core Status Strip: LEVEL | RANK | GELAR -->
+          <div class="sl-status-strip" role="group" aria-label="Ringkasan Level dan Rank">
+            <div class="sl-status-metric">
+              <span class="sl-metric-label">LEVEL</span>
+              <strong id="profileSlLevel" class="sl-metric-value">LV 1</strong>
+            </div>
+            <div class="sl-status-divider" aria-hidden="true"></div>
+            <div class="sl-status-metric">
+              <span class="sl-metric-label">RANK</span>
+              <strong id="profileSlRank" class="sl-metric-value">RANK F</strong>
+            </div>
+            <div class="sl-status-divider" aria-hidden="true"></div>
+            <div class="sl-status-metric">
+              <span class="sl-metric-label">GELAR</span>
+              <strong id="profileSlTitle" class="sl-metric-value sl-metric-title">Pemula</strong>
+            </div>
+          </div>
+
+          <!-- EXP Progress Bar -->
+          <div class="sl-exp-block">
+            <div class="sl-exp-labels">
+              <span>EXP PROGRESS</span>
+              <strong id="profileSlExpText">0 / 50 EXP</strong>
+            </div>
+            <div class="sl-exp-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="profileSlExpTrack">
+              <div id="profileSlExpFill" class="sl-exp-fill"></div>
+            </div>
+          </div>
+
+          <!-- 2x2 Hunter Attribute Grid -->
+          <div class="sl-attr-grid" role="group" aria-label="Atribut statistik Player">
+            <div class="sl-attr-cell">
+              <span class="sl-attr-label"><i data-lucide="dumbbell"></i> STR • FISIK</span>
+              <strong id="profileStatStr" class="sl-attr-value">0d</strong>
+            </div>
+            <div class="sl-attr-cell">
+              <span class="sl-attr-label"><i data-lucide="brain"></i> INT • IQ</span>
+              <strong id="profileStatInt" class="sl-attr-value">0d</strong>
+            </div>
+            <div class="sl-attr-cell">
+              <span class="sl-attr-label"><i data-lucide="clock"></i> STA • TOTAL</span>
+              <strong id="profileStatSta" class="sl-attr-value">0j 0m</strong>
+            </div>
+            <div class="sl-attr-cell">
+              <span class="sl-attr-label"><i data-lucide="check-square"></i> QUEST • SESI</span>
+              <strong id="profileStatQuest" class="sl-attr-value">0 Sesi</strong>
+            </div>
+          </div>
         </div>
 
-        <form id="profileForm" class="card form-stack" novalidate>
+        <!-- Identity Edit Panel -->
+        <form id="profileForm" class="sl-profile-panel form-stack" novalidate>
+          <div class="sl-scanlines" aria-hidden="true"></div>
+          <span class="sl-corner tl" aria-hidden="true"></span>
+          <span class="sl-corner tr" aria-hidden="true"></span>
+          <span class="sl-corner bl" aria-hidden="true"></span>
+          <span class="sl-corner br" aria-hidden="true"></span>
+
+          <div class="sl-panel-header">
+            <i data-lucide="id-card"></i>
+            <span>DATA IDENTITAS PLAYER</span>
+          </div>
+
           <div class="form-group">
-            <label for="profileNameInput" class="form-label">Nama Pengguna</label>
-            <input id="profileNameInput" type="text" class="form-input" placeholder="Nama tampilan di Leaderboard" maxlength="40" required>
+            <label for="profileNameInput" class="form-label sl-label">Nama Pengguna</label>
+            <input id="profileNameInput" type="text" class="form-input sl-input" placeholder="Nama tampilan di Leaderboard" maxlength="40" required>
             <span id="profileNameError" class="form-error hidden"></span>
           </div>
 
           <div class="form-group">
-            <label for="profileBirthYearInput" class="form-label">
+            <label for="profileBirthYearInput" class="form-label sl-label">
               <span>Tahun Lahir</span>
               <span class="form-hint">1920 – 2025</span>
             </label>
-            <input id="profileBirthYearInput" type="number" class="form-input" placeholder="Contoh: 2004" min="1920" max="2025" inputmode="numeric">
-            <span id="profileAgeDisplay" class="age-display hidden">Usia: - Tahun</span>
+            <input id="profileBirthYearInput" type="number" class="form-input sl-input" placeholder="Contoh: 2004" min="1920" max="2025" inputmode="numeric">
+            <span id="profileAgeDisplay" class="age-display sl-age-pill hidden">Usia: - Tahun</span>
             <span id="profileBirthYearError" class="form-error hidden"></span>
           </div>
 
-          <button type="submit" id="saveProfileBtn" class="btn btn-primary btn-full">
+          <button type="submit" id="saveProfileBtn" class="btn btn-primary btn-full sl-submit-btn">
             <i data-lucide="save"></i>
             <span>Simpan Perubahan</span>
           </button>
         </form>
 
-        <div class="card form-stack">
-          <div class="setting-row">
+        <!-- System Settings Panel -->
+        <div class="sl-profile-panel form-stack">
+          <div class="sl-scanlines" aria-hidden="true"></div>
+          <span class="sl-corner tl" aria-hidden="true"></span>
+          <span class="sl-corner tr" aria-hidden="true"></span>
+          <span class="sl-corner bl" aria-hidden="true"></span>
+          <span class="sl-corner br" aria-hidden="true"></span>
+
+          <div class="sl-panel-header">
+            <i data-lucide="settings"></i>
+            <span>PENGATURAN SISTEM</span>
+          </div>
+
+          <div class="setting-row sl-setting-row sl-danger-row">
             <div class="setting-info">
-              <span class="setting-title">Tema Warna</span>
-              <span id="themeModeText" class="setting-desc">Slate Cyan (Gelap • Cyan + Indigo)</span>
+              <span class="setting-title">Hapus Akun</span>
+              <span class="setting-desc">Hapus permanen akun, profil, dan semua progres</span>
             </div>
-            <button type="button" id="profileThemeBtn" class="btn btn-secondary btn-compact" aria-label="Pilih tema warna">
-              <i data-lucide="palette"></i>
-              <span>Pilih</span>
+            <button type="button" id="deleteAccountBtn" class="btn btn-danger-outline btn-compact sl-danger-action-btn" aria-label="Hapus akun permanen">
+              <i data-lucide="trash-2"></i>
+              <span>Hapus</span>
             </button>
           </div>
 
-          <button type="button" id="logoutBtn" class="btn btn-danger-outline btn-full">
+          <button type="button" id="logoutBtn" class="btn btn-danger-outline btn-full sl-logout-btn">
             <i data-lucide="log-out"></i>
             <span>Keluar (Logout)</span>
           </button>
+
+          <div class="sl-system-footer" aria-hidden="true">SYSTEM ACTIVE • PLAYER REGISTRY</div>
         </div>
       </section>
     </main>
@@ -920,6 +1074,163 @@
         </button>
       </div>
       <div id="themeOptionsGrid" class="theme-grid" role="radiogroup" aria-label="Pilihan tema warna campuran"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL SOLO LEVELING: RINCIAN STATISTIK 2x2 (STATUS ANALYSIS)          -->
+  <!-- ===================================================================== -->
+  <div id="statDetailModalBackdrop" class="overlay-backdrop center sl-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="statDetailTitle">
+    <div class="sl-confirm-window sl-stat-detail-window">
+      <div class="sl-scanlines" aria-hidden="true"></div>
+      <span class="sl-corner tl" aria-hidden="true"></span>
+      <span class="sl-corner tr" aria-hidden="true"></span>
+      <span class="sl-corner bl" aria-hidden="true"></span>
+      <span class="sl-corner br" aria-hidden="true"></span>
+
+      <button type="button" id="closeStatDetailBtn" class="auth-close-btn sl-close-btn" aria-label="Tutup rincian statistik">
+        <i data-lucide="x"></i>
+      </button>
+
+      <div class="sl-system-header">
+        <span class="sl-exclaim" aria-hidden="true">!</span>
+        <span class="sl-system-tag">STATUS ANALYSIS • SYSTEM</span>
+      </div>
+
+      <h3 id="statDetailTitle" class="sl-confirm-title">Rincian Statistik</h3>
+
+      <div class="sl-detail-hero">
+        <strong id="statDetailHeroValue" class="sl-detail-hero-value">0</strong>
+        <span id="statDetailHeroSub" class="sl-detail-hero-sub">Ringkasan performa player</span>
+      </div>
+
+      <div id="statDetailBarWrap" class="sl-detail-bar-wrap hidden">
+        <div class="sl-detail-bar-track">
+          <div id="statDetailBarPrimary" class="sl-detail-bar-fill primary"></div>
+          <div id="statDetailBarSecondary" class="sl-detail-bar-fill secondary"></div>
+        </div>
+        <div id="statDetailBarLegend" class="sl-detail-bar-legend"></div>
+      </div>
+
+      <div id="statDetailRows" class="sl-detail-rows"></div>
+
+      <button type="button" id="closeStatDetailFooterBtn" class="btn sl-btn-no btn-full">Tutup</button>
+
+      <div class="sl-system-footer" aria-hidden="true">SYSTEM ANALYSIS • LEVELUP TELEMETRY</div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL SOLO LEVELING: KONFIRMASI HAPUS AKUN                            -->
+  <!-- ===================================================================== -->
+  <div id="deleteAccountModalBackdrop" class="overlay-backdrop center sl-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="deleteAccountTitle">
+    <div class="sl-confirm-window sl-danger-window">
+      <div class="sl-scanlines" aria-hidden="true"></div>
+      <span class="sl-corner tl" aria-hidden="true"></span>
+      <span class="sl-corner tr" aria-hidden="true"></span>
+      <span class="sl-corner bl" aria-hidden="true"></span>
+      <span class="sl-corner br" aria-hidden="true"></span>
+
+      <div class="sl-system-header sl-danger-header">
+        <span class="sl-exclaim" aria-hidden="true">!</span>
+        <span class="sl-system-tag">WARNING • SYSTEM</span>
+      </div>
+
+      <h3 id="deleteAccountTitle" class="sl-confirm-title">Kamu yakin menghapus akun?</h3>
+      <p class="sl-confirm-desc">Seluruh data profil, Level, EXP, dan riwayat latihan akan dihapus permanen dan tidak dapat dikembalikan.</p>
+
+      <div class="sl-confirm-actions">
+        <button type="button" id="cancelDeleteAccountBtn" class="btn sl-btn-no">Tidak</button>
+        <button type="button" id="confirmDeleteAccountBtn" class="btn sl-btn-yes sl-btn-danger">Ya</button>
+      </div>
+
+      <div class="sl-system-footer" aria-hidden="true">CRITICAL ACTION • CONFIRMATION REQUIRED</div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL SOLO LEVELING: KONFIRMASI LOGOUT AKUN                           -->
+  <!-- ===================================================================== -->
+  <div id="logoutModalBackdrop" class="overlay-backdrop center sl-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="logoutModalTitle">
+    <div class="sl-confirm-window">
+      <div class="sl-scanlines" aria-hidden="true"></div>
+      <span class="sl-corner tl" aria-hidden="true"></span>
+      <span class="sl-corner tr" aria-hidden="true"></span>
+      <span class="sl-corner bl" aria-hidden="true"></span>
+      <span class="sl-corner br" aria-hidden="true"></span>
+
+      <div class="sl-system-header">
+        <span class="sl-exclaim" aria-hidden="true">!</span>
+        <span class="sl-system-tag">NOTIFICATION • SYSTEM</span>
+      </div>
+
+      <h3 id="logoutModalTitle" class="sl-confirm-title">Logout akun?</h3>
+      <p class="sl-confirm-desc">Sesi saat ini akan diakhiri. Progres latihanmu tetap tersimpan aman di dalam sistem.</p>
+
+      <div class="sl-confirm-actions">
+        <button type="button" id="cancelLogoutBtn" class="btn sl-btn-no">Tidak</button>
+        <button type="button" id="confirmLogoutBtn" class="btn sl-btn-yes">Ya</button>
+      </div>
+
+      <div class="sl-system-footer" aria-hidden="true">SYSTEM REQUEST • SESSION TERMINATION</div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- OVERLAY SINEMATIK: RETAK + GELAP + GAME OVER (HAPUS AKUN)             -->
+  <!-- ===================================================================== -->
+  <div id="gameOverOverlay" class="sl-gameover-overlay hidden" aria-live="assertive" role="alert">
+    <div class="sl-gameover-vignette" aria-hidden="true"></div>
+    <svg class="sl-crack-svg" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g class="sl-crack-group">
+        <!-- Center impact shards -->
+        <path class="sl-crack-path" d="M200 390 L175 340 L140 280 L105 215 L60 120 L25 30" style="transition-delay: 0ms;" pathLength="100" />
+        <path class="sl-crack-path" d="M200 390 L235 330 L270 255 L325 180 L380 85" style="transition-delay: 80ms;" pathLength="100" />
+        <path class="sl-crack-path" d="M200 390 L165 435 L110 495 L55 590 L10 700" style="transition-delay: 140ms;" pathLength="100" />
+        <path class="sl-crack-path" d="M200 390 L250 445 L305 510 L350 615 L395 735" style="transition-delay: 190ms;" pathLength="100" />
+        <path class="sl-crack-path" d="M200 390 L145 385 L80 395 L15 375" style="transition-delay: 230ms;" pathLength="100" />
+        <path class="sl-crack-path" d="M200 390 L265 380 L330 398 L395 368" style="transition-delay: 260ms;" pathLength="100" />
+        <path class="sl-crack-path" d="M200 390 L195 310 L215 210 L185 95 L205 10" style="transition-delay: 300ms;" pathLength="100" />
+        <path class="sl-crack-path" d="M200 390 L210 475 L188 575 L218 690 L195 795" style="transition-delay: 340ms;" pathLength="100" />
+        <!-- Secondary fracture branches -->
+        <path class="sl-crack-path thin" d="M140 280 L170 245 L215 210" style="transition-delay: 420ms;" pathLength="100" />
+        <path class="sl-crack-path thin" d="M270 255 L325 275 L390 250" style="transition-delay: 460ms;" pathLength="100" />
+        <path class="sl-crack-path thin" d="M110 495 L155 515 L188 575" style="transition-delay: 500ms;" pathLength="100" />
+        <path class="sl-crack-path thin" d="M305 510 L265 545 L218 690" style="transition-delay: 540ms;" pathLength="100" />
+        <path class="sl-crack-path thin" d="M165 435 L115 445 L80 395" style="transition-delay: 580ms;" pathLength="100" />
+        <path class="sl-crack-path thin" d="M235 330 L265 380" style="transition-delay: 610ms;" pathLength="100" />
+      </g>
+    </svg>
+    <div class="sl-gameover-content">
+      <span class="sl-gameover-tag">[ ! ] SYSTEM ALERT</span>
+      <h2 class="sl-gameover-title">GAME OVER</h2>
+      <p class="sl-gameover-sub">PLAYER DATA ERASED • SYSTEM TERMINATED</p>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- OVERLAY SINEMATIK: SELAMAT BERISTIRAHAT + TV MATI (LOGOUT)            -->
+  <!-- ===================================================================== -->
+  <div id="logoutCrtOverlay" class="sl-logout-crt-overlay hidden" aria-live="polite">
+    <div class="crt-stage">
+      <div class="sl-crt-message-box">
+        <div class="sl-scanlines" aria-hidden="true"></div>
+        <span class="sl-corner tl" aria-hidden="true"></span>
+        <span class="sl-corner tr" aria-hidden="true"></span>
+        <span class="sl-corner bl" aria-hidden="true"></span>
+        <span class="sl-corner br" aria-hidden="true"></span>
+        <div class="sl-system-header">
+          <span class="sl-exclaim" aria-hidden="true">!</span>
+          <span class="sl-system-tag">SYSTEM MESSAGE</span>
+        </div>
+        <h2 class="sl-farewell-title">Selamat beristirahat, wahai pejuang</h2>
+        <p class="sl-farewell-sub">STANDBY MODE • LOGGING OUT...</p>
+      </div>
+    </div>
+    <div class="crt-flash-line" aria-hidden="true"></div>
+    <div id="logoutStandbyBox" class="sl-standby-box hidden">
+      <p class="sl-standby-text">Sesi telah ditutup. Kamu dapat menutup jendela aplikasi ini.</p>
+      <button type="button" id="reopenAfterLogoutBtn" class="btn sl-btn-no">Buka Kembali LevelUP</button>
     </div>
   </div>
 

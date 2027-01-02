@@ -424,7 +424,33 @@ CREATE POLICY "Users can delete own avatar"
   );
 
 -- ----------------------------------------------------------------------------
--- 10. KONFIRMASI & BACKFILL AKUN LAMA + RELOAD SCHEMA CACHE
+-- 10. RPC HAPUS AKUN SENDIRI (Hapus Permanen Profil, Latihan, Sesi & Auth User)
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.delete_own_account()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Tidak ada sesi pengguna aktif.';
+  END IF;
+
+  DELETE FROM public.workout_sessions WHERE user_id = v_uid;
+  DELETE FROM public.workouts WHERE user_id = v_uid;
+  DELETE FROM public.profiles WHERE id = v_uid;
+  DELETE FROM auth.users WHERE id = v_uid;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_own_account() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.delete_own_account() TO authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 11. KONFIRMASI & BACKFILL AKUN LAMA + RELOAD SCHEMA CACHE
 -- ----------------------------------------------------------------------------
 UPDATE auth.users
 SET email_confirmed_at = NOW()

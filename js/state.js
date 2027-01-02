@@ -48,7 +48,83 @@ export const STORAGE_KEYS = {
   theme: 'levelup_theme',
   demoState: 'levelup_demo_state_v1',
   userAvatarBg: 'levelup_user_avatar_bg_v1',
+  userCache: 'levelup_user_cache_v1',
+  leaderboardCache: 'levelup_leaderboard_cache_v1',
 };
+
+/** Menyimpan cache offline profil, daftar latihan, & riwayat sesi user */
+export function saveUserCache(userId, { profile = null, workouts = [], sessions = [] } = {}) {
+  if (!userId) return;
+  try {
+    const payload = {
+      userId,
+      profile,
+      workouts: Array.isArray(workouts) ? workouts.slice(0, 60) : [],
+      sessions: Array.isArray(sessions) ? sessions.slice(0, 80) : [],
+      savedAt: Date.now(),
+    };
+    localStorage.setItem(STORAGE_KEYS.userCache, JSON.stringify(payload));
+  } catch {
+    // Kuota penuh / storage diblokir -> abaikan dengan aman
+  }
+}
+
+/** Membaca cache offline milik userId tertentu */
+export function loadUserCache(userId) {
+  if (!userId) return null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.userCache);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.userId !== userId || !parsed.profile) return null;
+    return {
+      profile: parsed.profile,
+      workouts: Array.isArray(parsed.workouts) ? parsed.workouts : [],
+      sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
+      savedAt: Number(parsed.savedAt) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Menghapus cache offline user saat logout */
+export function clearUserCache() {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.userCache);
+  } catch {
+    // Abaikan
+  }
+}
+
+/** Menyimpan cache leaderboard per periode ('day' | 'month' | 'year') */
+export function saveLeaderboardCache(period, rows) {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.leaderboardCache);
+    const map = raw ? JSON.parse(raw) : {};
+    map[period] = {
+      rows: Array.isArray(rows) ? rows.slice(0, 60) : [],
+      savedAt: Date.now(),
+    };
+    localStorage.setItem(STORAGE_KEYS.leaderboardCache, JSON.stringify(map));
+  } catch {
+    // Abaikan
+  }
+}
+
+/** Membaca cache leaderboard per periode */
+export function loadLeaderboardCache(period) {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.leaderboardCache);
+    if (!raw) return null;
+    const map = JSON.parse(raw);
+    const entry = map?.[period];
+    if (!entry || !Array.isArray(entry.rows) || entry.rows.length === 0) return null;
+    return entry.rows;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Palet 14 warna gradien cerah untuk background avatar profil (user & bot).
@@ -457,6 +533,52 @@ export const FISIK_CATALOG = {
  */
 export function isFisikTemplateUnlocked(template, userLevel) {
   return Math.max(1, Number(userLevel) || 1) >= Number(template?.minLevel || 1);
+}
+
+/**
+ * Peta media 3D (video MP4 loop / gambar panduan) per variasi gerakan Fisik.
+ * Gerakan yang belum memiliki file di sini otomatis fallback ke animator SVG.
+ */
+export const EXERCISE_MEDIA_MAP = {
+  'knee push-up': {
+    type: 'video',
+    src: './assets/videos/knee-pushup.mp4',
+    poster: './assets/videos/knee-pushup-poster.jpg',
+  },
+  'incline push-up': {
+    type: 'video',
+    src: './assets/videos/incline-pushup.mp4',
+    poster: './assets/videos/incline-pushup-poster.jpg',
+  },
+  'standard push-up': {
+    type: 'video',
+    src: './assets/videos/standard-pushup.mp4',
+    poster: './assets/videos/standard-pushup-poster.jpg',
+  },
+  'wide push-up': {
+    type: 'video',
+    src: './assets/videos/wide-pushup.mp4',
+    poster: './assets/videos/wide-pushup-poster.jpg',
+  },
+  'diamond push-up': {
+    type: 'video',
+    src: './assets/videos/diamond-pushup.mp4',
+    poster: './assets/videos/diamond-pushup-poster.jpg',
+  },
+  'decline push-up': {
+    type: 'video',
+    src: './assets/videos/decline-pushup.mp4',
+    poster: './assets/videos/decline-pushup-poster.jpg',
+  },
+  'archer push-up': {
+    type: 'image',
+    src: './assets/videos/archer-pushup.jpg',
+  },
+};
+
+export function getExerciseMedia(moveName) {
+  const key = String(moveName || '').trim().toLowerCase();
+  return EXERCISE_MEDIA_MAP[key] || null;
 }
 
 /**

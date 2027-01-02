@@ -10,7 +10,11 @@
 
 import * as THREE from 'three';
 
-/** Buat WebGLRenderer ringan dengan error-safe fallback */
+const isMobileGpu =
+  /Android|iPhone|iPad|Mobile|;\s*wv\)/i.test(navigator.userAgent || '') ||
+  Boolean(window.Capacitor?.isNativePlatform?.());
+
+/** Buat WebGLRenderer tajam HD dengan error-safe fallback */
 function createSafeRenderer(container, { preserveDrawingBuffer = false } = {}) {
   try {
     const width = Math.max(container.clientWidth, 160);
@@ -131,12 +135,13 @@ function createGuildMedalTexture(rankInfo) {
   const label = String(rankInfo?.label || 'Pemula').toUpperCase();
   const pal = getGuildMedalPalette(rankInfo);
 
+  const texSize = 512;
   const size = 512;
   const cx = size / 2;
   const cy = size / 2;
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = texSize;
+  canvas.height = texSize;
   const ctx = canvas.getContext('2d');
 
   // Background enamel radial gradient
@@ -319,14 +324,16 @@ export class RankEmblemScene {
       roughness: 0.24,
     });
 
-    // Badan koin medali
-    const bodyGeo = new THREE.CylinderGeometry(1.02, 1.02, 0.2, 48);
+    // Badan koin medali (tajam HD, tetap hemat GPU lewat throttle 30fps saat idle)
+    const bodySegs = 48;
+    const ringSegs = 64;
+    const bodyGeo = new THREE.CylinderGeometry(1.02, 1.02, 0.2, bodySegs);
     bodyGeo.rotateX(Math.PI / 2);
     this.medalBody = new THREE.Mesh(bodyGeo, this.rimMaterial);
     this.medalGroup.add(this.medalBody);
 
     // Bingkai bevel luar medali
-    const outerBevelGeo = new THREE.TorusGeometry(1.02, 0.088, 16, 64);
+    const outerBevelGeo = new THREE.TorusGeometry(1.02, 0.088, 16, ringSegs);
     this.outerBevel = new THREE.Mesh(outerBevelGeo, this.rimMaterial);
     this.medalGroup.add(this.outerBevel);
 
@@ -337,7 +344,7 @@ export class RankEmblemScene {
     this.medalGroup.add(this.bailMesh);
 
     // Sisi depan & belakang dengan CanvasTexture Guild Badge (huruf F, E, D, C, B, A)
-    const faceGeo = new THREE.CircleGeometry(0.95, 48);
+    const faceGeo = new THREE.CircleGeometry(0.95, bodySegs);
     this.faceMaterial = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       metalness: 0.28,
@@ -355,7 +362,7 @@ export class RankEmblemScene {
     this.medalGroup.add(this.ornamentGroup);
 
     // Cincin orbit ganda
-    const ringGeo1 = new THREE.TorusGeometry(1.5, 0.024, 10, 64);
+    const ringGeo1 = new THREE.TorusGeometry(1.5, 0.024, 10, ringSegs);
     this.ringMat1 = new THREE.MeshBasicMaterial({
       color: 0x94a3b8,
       transparent: true,
@@ -365,7 +372,7 @@ export class RankEmblemScene {
     this.ring1.rotation.x = Math.PI * 0.38;
     this.group.add(this.ring1);
 
-    const ringGeo2 = new THREE.TorusGeometry(1.74, 0.015, 8, 64);
+    const ringGeo2 = new THREE.TorusGeometry(1.74, 0.015, 8, ringSegs);
     this.ringMat2 = new THREE.MeshBasicMaterial({
       color: 0x64748b,
       transparent: true,
@@ -619,8 +626,12 @@ export class RankEmblemScene {
     this.active = true;
     this.resize();
     this.clock.getDelta();
-    const tick = () => {
+    let lastRenderMs = 0;
+    const tick = (nowMs = 0) => {
       if (!this.active) return;
+      this.rafId = requestAnimationFrame(tick);
+      if (isMobileGpu && !this.isDragging && nowMs - lastRenderMs < 33) return;
+      lastRenderMs = nowMs;
       const dt = Math.min(this.clock.getDelta(), 0.05);
       const elapsed = this.clock.elapsedTime;
 
@@ -638,7 +649,6 @@ export class RankEmblemScene {
       this.particles.rotation.y -= dt * 0.16;
 
       this.renderer.render(this.scene, this.camera);
-      this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
   }
@@ -767,8 +777,12 @@ export class ProgressRingScene {
     this.active = true;
     this.resize();
     this.clock.getDelta();
-    const tick = () => {
+    let lastRenderMs = 0;
+    const tick = (nowMs = 0) => {
       if (!this.active) return;
+      this.rafId = requestAnimationFrame(tick);
+      if (isMobileGpu && nowMs - lastRenderMs < 33) return;
+      lastRenderMs = nowMs;
       const dt = Math.min(this.clock.getDelta(), 0.05);
       const t = this.clock.elapsedTime;
       const speed = this.isRunning ? 1.85 : 0.25;
@@ -784,7 +798,6 @@ export class ProgressRingScene {
       this.outerMat.emissiveIntensity = this.isRunning ? 0.68 : 0.28;
 
       this.renderer.render(this.scene, this.camera);
-      this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
   }

@@ -1,0 +1,13 @@
+{
+  "appId": "com.levelup.app",
+  "appName": "LevelUP",
+  "webDir": "www",
+  "backgroundColor": "#0F172A",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0F172A",
+    "allowMixedContent": false
+  }
+}

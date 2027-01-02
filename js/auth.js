@@ -6,7 +6,7 @@
 // ============================================================================
 
 import { supabase, isSupabaseConfigured } from './supabaseClient.js';
-import { store, loadDemoState } from './state.js';
+import { store, loadDemoState, clearUserCache } from './state.js';
 
 const AUTH_EMAIL_DOMAIN = 'levelup.app';
 const USERNAME_REGEX = /^[a-z0-9._-]{3,24}$/;
@@ -242,8 +242,56 @@ export async function getActiveSupabaseSession() {
 /** Logout dari mode Supabase maupun Mode Demo */
 export async function signOutUser() {
   if (store.mode === 'supabase' && supabase) {
-    await supabase.auth.signOut();
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // Abaikan jika offline agar tetap bisa logout lokal
+    }
   }
+  clearUserCache();
+  store.user = null;
+  store.profile = null;
+  store.workouts = [];
+  store.sessions = [];
+  store.leaderboard = [];
+  store.selectedWorkoutId = null;
+}
+
+/** Hapus akun permanen (Supabase RPC delete_own_account + fallback lokal) */
+export async function deleteUserAccount() {
+  if (store.mode === 'supabase' && supabase && store.user) {
+    const uid = store.user.id;
+    let rpcOk = false;
+    try {
+      const { error } = await supabase.rpc('delete_own_account');
+      if (!error) rpcOk = true;
+    } catch {
+      rpcOk = false;
+    }
+
+    if (!rpcOk) {
+      // Fallback jika fungsi SQL delete_own_account belum dijalankan di Supabase
+      try {
+        await supabase.from('workouts').delete().eq('user_id', uid);
+      } catch {
+        // Abaikan error fallback
+      }
+    }
+
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      // Abaikan
+    }
+  } else if (store.mode === 'demo') {
+    try {
+      localStorage.removeItem('levelup_demo_state_v1');
+    } catch {
+      // Abaikan
+    }
+  }
+
+  clearUserCache();
   store.user = null;
   store.profile = null;
   store.workouts = [];

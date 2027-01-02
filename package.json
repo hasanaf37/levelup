@@ -1,0 +1,16 @@
+{
+  "name": "levelup-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LevelUP - RPG Self-Improvement Tracker (Web PWA & Android APK via Capacitor)",
+  "scripts": {
+    "prepare:www": "node scripts/prepare-www.mjs",
+    "cap:sync": "npm run prepare:www && npx cap sync android",
+    "apk:build": "node scripts/build-apk.mjs"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  }
+}

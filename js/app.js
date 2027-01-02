@@ -22,6 +22,7 @@ import {
   parseFisikMeta,
   getActiveWorkoutMove,
   computeGuidedMoveState,
+  getExerciseMedia,
   RANK_TIERS,
   getLevelProgress,
   getRankInfo,
@@ -33,6 +34,10 @@ import {
   getOrCreateUserAvatarBg,
   getAvatarGradientForProfile,
   getDailyMotivation,
+  loadUserCache,
+  saveUserCache,
+  loadLeaderboardCache,
+  saveLeaderboardCache,
   saveDemoState,
 } from './state.js';
 import { getDailyBots, getBotSessions, getPeriodRangeWib } from './bots.js';
@@ -54,6 +59,7 @@ import {
   signUpWithUsername,
   getActiveSupabaseSession,
   signOutUser,
+  deleteUserAccount,
 } from './auth.js';
 
 // ---------- Helper DOM & Icons ----------
@@ -131,6 +137,7 @@ function showToast(message, type = 'info') {
 }
 
 // ---------- State Lokal UI ----------
+let onboardingBannerMinimized = false;
 let rankScene = null;
 let rankGuideScene = null;
 let ringScene = null;
@@ -138,6 +145,34 @@ let celebrationScene = null;
 let exerciseAnimator = null;
 let inspectedRankKey = null;
 const rankMedalSnapshots = new Map();
+
+function ensureRankScene() {
+  if (!window.__levelupIntroDone) return null;
+  if (!rankScene) {
+    rankScene = new RankEmblemScene($('rankCanvasWrap'), $('rank3dFallback'));
+    const profile = store.profile || { total_exp: 0 };
+    const lv = getLevelProgress(Math.max(0, Number(profile.total_exp) || 0)).level;
+    rankScene.updateRank(getRankInfo(lv));
+  }
+  return rankScene;
+}
+
+function ensureRingScene() {
+  if (!ringScene) {
+    ringScene = new ProgressRingScene($('progressRingCanvasWrap'), $('progressRingFallback'));
+  }
+  return ringScene;
+}
+
+function ensureCelebrationScene() {
+  if (!celebrationScene) {
+    celebrationScene = new CelebrationScene(
+      $('celebrationCanvasWrap'),
+      $('celebrationIconFallback')
+    );
+  }
+  return celebrationScene;
+}
 let timer = null;
 let authMode = 'login';
 let activeLatihanMode = null; // null | 'Fisik' | 'IQ'
@@ -196,18 +231,28 @@ function setLatihanMode(mode) {
   const fisikCard = $('chooseFisikCard');
   const iqCard = $('chooseIqCard');
 
-  fisikCard?.classList.toggle('selected', activeLatihanMode === 'Fisik');
-  fisikCard?.setAttribute('aria-pressed', String(activeLatihanMode === 'Fisik'));
-  iqCard?.classList.toggle('selected', activeLatihanMode === 'IQ');
-  iqCard?.setAttribute('aria-pressed', String(activeLatihanMode === 'IQ'));
+  const isFisik = activeLatihanMode === 'Fisik';
+  const isIq = activeLatihanMode === 'IQ';
+
+  fisikCard?.classList.toggle('selected', isFisik);
+  fisikCard?.setAttribute('aria-pressed', String(isFisik));
+  const fisikCtaText = fisikCard?.querySelector('.launch-card-cta span');
+  if (fisikCtaText) fisikCtaText.textContent = isFisik ? 'Tutup Fisik' : 'Pilih Fisik';
+
+  iqCard?.classList.toggle('selected', isIq);
+  iqCard?.setAttribute('aria-pressed', String(isIq));
+  const iqCtaText = iqCard?.querySelector('.launch-card-cta span');
+  if (iqCtaText) iqCtaText.textContent = isIq ? 'Tutup IQ' : 'Pilih IQ';
 
   $('latihanPickHint')?.classList.toggle('hidden', activeLatihanMode !== null);
-  $('fisikForm')?.classList.toggle('hidden', activeLatihanMode !== 'Fisik');
-  $('iqForm')?.classList.toggle('hidden', activeLatihanMode !== 'IQ');
+  $('fisikForm')?.classList.toggle('hidden', !isFisik);
+  $('iqForm')?.classList.toggle('hidden', !isIq);
 
-  if (activeLatihanMode === 'Fisik') {
+  if (isFisik) {
     setFisikRankListOpen(false);
     renderFisikTemplates({ resetTier: false });
+  } else if (activeLatihanMode === null) {
+    setFisikRankListOpen(false);
   }
 }
 
@@ -452,9 +497,9 @@ function switchTab(tabName) {
   // Optimasi baterai: jalankan hanya loop 3D/animasi tab yang sedang terlihat
   if (target === 'level') {
     stopLeaderboardAutoRefresh();
-    rankScene?.start();
+    if (window.__levelupIntroDone) ensureRankScene()?.start();
     ringScene?.stop();
-    exerciseAnimator?.stop();
+    pauseExerciseMedia();
     renderLevelTab();
   } else if (target === 'progress') {
     stopLeaderboardAutoRefresh();
@@ -466,7 +511,7 @@ function switchTab(tabName) {
   } else {
     rankScene?.stop();
     ringScene?.stop();
-    exerciseAnimator?.stop();
+    pauseExerciseMedia();
     if (target === 'rank') {
       loadLeaderboard({ showSkeleton: true });
       startLeaderboardAutoRefresh();
@@ -489,48 +534,61 @@ function isGuestMode() {
   return store.mode === 'guest' || !store.user;
 }
 
-async function hydrateUserData() {
+function persistCurrentUserCache() {
+  if (store.mode === 'supabase' && store.user?.id && store.profile) {
+    saveUserCache(store.user.id, {
+      profile: store.profile,
+      workouts: store.workouts,
+      sessions: store.sessions,
+    });
+  }
+}
+
+async function hydrateUserData({ background = false } = {}) {
   if (store.mode === 'demo') {
     renderAllTabs();
-    await loadLeaderboard();
     return;
   }
 
   if (isGuestMode()) {
     renderAllTabs();
-    await loadLeaderboard({ silent: true });
     return;
   }
 
   if (!supabase || !store.user) return;
 
-  const [workoutsRes, sessionsRes] = await Promise.all([
-    supabase
-      .from('workouts')
-      .select('*')
-      .eq('user_id', store.user.id)
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('workout_sessions')
-      .select('*')
-      .eq('user_id', store.user.id)
-      .order('completed_at', { ascending: false }),
-  ]);
+  try {
+    const [workoutsRes, sessionsRes] = await Promise.all([
+      supabase
+        .from('workouts')
+        .select('*')
+        .eq('user_id', store.user.id)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('workout_sessions')
+        .select('*')
+        .eq('user_id', store.user.id)
+        .order('completed_at', { ascending: false }),
+    ]);
 
-  if (!workoutsRes.error && Array.isArray(workoutsRes.data)) {
-    store.workouts = workoutsRes.data;
-  }
-  if (!sessionsRes.error && Array.isArray(sessionsRes.data)) {
-    store.sessions = sessionsRes.data;
-  }
+    if (!workoutsRes.error && Array.isArray(workoutsRes.data)) {
+      store.workouts = workoutsRes.data;
+    }
+    if (!sessionsRes.error && Array.isArray(sessionsRes.data)) {
+      store.sessions = sessionsRes.data;
+    }
 
-  const firstActive = store.workouts.find((w) => w.status === 'active');
-  if (!store.selectedWorkoutId || !store.workouts.some((w) => w.id === store.selectedWorkoutId)) {
-    store.selectedWorkoutId = firstActive ? firstActive.id : null;
-  }
+    const firstActive = store.workouts.find((w) => w.status === 'active');
+    if (!store.selectedWorkoutId || !store.workouts.some((w) => w.id === store.selectedWorkoutId)) {
+      store.selectedWorkoutId = firstActive ? firstActive.id : null;
+    }
 
-  renderAllTabs();
-  await loadLeaderboard();
+    persistCurrentUserCache();
+    renderAllTabs();
+  } catch {
+    // Offline: biarkan data cache lokal tetap tampil tanpa error
+    if (!background) renderAllTabs();
+  }
 }
 
 function renderAllTabs() {
@@ -559,6 +617,9 @@ function renderLevelTab() {
     const sloganEl = $('onboardingSlogan');
     const ctaText = $('onboardingCtaText');
 
+    banner.classList.toggle('is-minimized', onboardingBannerMinimized);
+    banner.setAttribute('aria-expanded', String(!onboardingBannerMinimized));
+
     if (!isGuestMode()) {
       const displayName = String(profile.full_name || 'Player').trim() || 'Player';
       const daily = getDailyMotivation(new Date(), store.user?.id || displayName);
@@ -570,7 +631,11 @@ function renderLevelTab() {
         sloganEl.classList.remove('hidden');
       }
       if (ctaText) {
-        ctaText.textContent = firstTime ? 'Buat Latihan Pertamaku' : 'Mulai Latihan Hari Ini';
+        ctaText.textContent = onboardingBannerMinimized
+          ? 'Latihan'
+          : firstTime
+          ? 'Buat Latihan Pertamaku'
+          : 'Mulai Latihan Hari Ini';
       }
     } else {
       if (tagText) tagText.textContent = 'Petualangan Dimulai';
@@ -580,10 +645,17 @@ function renderLevelTab() {
           'Catat sesi latihan Fisik atau IQ pertamamu dan lihat EXP, Level, serta 3D Emblem Rank milikmu berkembang.';
       }
       if (sloganEl) {
-        sloganEl.textContent = '';
-        sloganEl.classList.add('hidden');
+        if (onboardingBannerMinimized) {
+          sloganEl.textContent = '“Mulai LevelUP Dirimu Sekarang!”';
+          sloganEl.classList.remove('hidden');
+        } else {
+          sloganEl.textContent = '';
+          sloganEl.classList.add('hidden');
+        }
       }
-      if (ctaText) ctaText.textContent = 'Buat Latihan Pertamaku';
+      if (ctaText) {
+        ctaText.textContent = onboardingBannerMinimized ? 'Latihan' : 'Buat Latihan Pertamaku';
+      }
     }
   }
 
@@ -606,10 +678,13 @@ function renderLevelTab() {
   $('heroExpBarFill').style.width = `${progress.percent.toFixed(1)}%`;
   $('heroExpProgressBarTrack')?.setAttribute('aria-valuenow', String(Math.round(progress.percent)));
 
-  // 3D Rank Emblem
-  rankScene?.updateRank(rank);
-  if (store.activeTab === 'level') {
-    rankScene?.start();
+  // 3D Rank Emblem (ditunda sampai intro selesai agar tidak berebut GPU)
+  if (window.__levelupIntroDone) {
+    const rs = ensureRankScene();
+    rs?.updateRank(rank);
+    if (store.activeTab === 'level') {
+      rs?.start();
+    }
   }
 
   // Statistik 2x2
@@ -907,6 +982,7 @@ async function saveNewWorkout({ title, category, description, fisikExtra = null,
       if (error) throw error;
       created = data;
       store.workouts.unshift(created);
+      persistCurrentUserCache();
     }
 
     if (timer?.isRunning) timer.pause();
@@ -1156,6 +1232,75 @@ function triggerMoveSwitchFlash() {
   }, 680);
 }
 
+let currentStageMoveName = null;
+
+function pauseExerciseMedia() {
+  exerciseAnimator?.stop();
+  const video = $('timerExerciseVideo');
+  if (video && !video.paused) {
+    try { video.pause(); } catch {}
+  }
+}
+
+function syncExerciseMediaStage(moveName, shouldPlay) {
+  const visual = $('timerExerciseVisual');
+  const svgHost = $('timerExerciseSvgHost');
+  const video = $('timerExerciseVideo');
+  const img = $('timerExerciseImage');
+  if (!visual || !svgHost || !video || !img) return;
+
+  currentStageMoveName = moveName;
+  const media = getExerciseMedia(moveName);
+
+  if (media?.type === 'video') {
+    svgHost.classList.add('hidden');
+    exerciseAnimator?.stop();
+    img.classList.add('hidden');
+    visual.classList.remove('is-image-guide');
+    video.classList.remove('hidden');
+    video.setAttribute('aria-label', `Animasi 3D gerakan ${moveName}`);
+
+    if (video.dataset.src !== media.src) {
+      video.dataset.src = media.src;
+      video.poster = media.poster || '';
+      video.src = media.src;
+      video.load();
+    }
+    if (shouldPlay) {
+      const p = video.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } else if (!video.paused) {
+      video.pause();
+    }
+    return;
+  }
+
+  if (media?.type === 'image') {
+    svgHost.classList.add('hidden');
+    exerciseAnimator?.stop();
+    video.classList.add('hidden');
+    if (!video.paused) video.pause();
+    img.classList.remove('hidden');
+    visual.classList.add('is-image-guide');
+    if (img.dataset.src !== media.src) {
+      img.dataset.src = media.src;
+      img.src = media.src;
+    }
+    img.alt = `Panduan gerakan ${moveName}`;
+    return;
+  }
+
+  // Fallback untuk gerakan lain (Squat, Lari, Sit-up) yang belum punya video 3D
+  video.classList.add('hidden');
+  if (!video.paused) video.pause();
+  img.classList.add('hidden');
+  visual.classList.remove('is-image-guide');
+  svgHost.classList.remove('hidden');
+  svgHost.setAttribute('aria-label', `Animasi gerakan ${moveName}`);
+  exerciseAnimator?.setExercise(moveName);
+  exerciseAnimator?.setRunning(Boolean(shouldPlay));
+}
+
 function renderTimerMovePlaylist(moves, activeIndex, allDone, canPreview, unit) {
   const playlistEl = $('timerMovePlaylist');
   if (!playlistEl) return;
@@ -1249,10 +1394,11 @@ function updateGuidedMoveUI(current, fisikMeta, elapsedSeconds, isRunning) {
   const displayPercent = canPreview ? 0 : moveState.stepPercent;
   const allDone = !canPreview && moveState.allDone;
 
-  // Sinkronisasi animasi SVG ke gerakan yang sedang aktif/dipratinjau
-  exerciseAnimator?.setExercise(displayMove.name);
-  const svgHost = $('timerExerciseSvgHost');
-  svgHost?.setAttribute('aria-label', `Animasi gerakan ${displayMove.name}`);
+  // Simpan nama gerakan aktif untuk sinkronisasi video 3D / gambar / fallback SVG
+  currentStageMoveName = displayMove.name;
+  const shouldPlayMove =
+    Boolean(isRunning) && store.activeTab === 'progress' && progressViewMode === 'timer';
+  syncExerciseMediaStage(displayMove.name, shouldPlayMove);
 
   // Deteksi pergantian gerakan otomatis (mis. 00:30 Knee Push-up -> Incline Push-up)
   const activeKey = `${current?.id || 'w'}:${displayIdx}:${displayMove.name}`;
@@ -1322,7 +1468,7 @@ function renderProgressTab() {
 
   if (active.length === 0) {
     ringScene?.stop();
-    exerciseAnimator?.stop();
+    pauseExerciseMedia();
     listViewEl.classList.add('hidden');
     cardEl.classList.add('hidden');
     emptyEl.classList.remove('hidden');
@@ -1333,7 +1479,7 @@ function renderProgressTab() {
 
   if (progressViewMode !== 'timer') {
     ringScene?.stop();
-    exerciseAnimator?.stop();
+    pauseExerciseMedia();
     cardEl.classList.add('hidden');
     listViewEl.classList.remove('hidden');
     renderProgressList(active);
@@ -1363,13 +1509,14 @@ function renderProgressTab() {
   } else {
     targetBox?.classList.add('hidden');
     exerciseVisual?.classList.add('hidden');
-    exerciseVisual?.classList.remove('is-animating');
-    exerciseAnimator?.stop();
+    exerciseVisual?.classList.remove('is-animating', 'is-image-guide');
+    pauseExerciseMedia();
   }
 
-  ringScene?.setCategory(current.category);
+  const activeRing = ensureRingScene();
+  activeRing?.setCategory(current.category);
   if (store.activeTab === 'progress') {
-    ringScene?.start();
+    activeRing?.start();
   }
   updateTimerControlsUI(
     timer?.getElapsedSeconds() || 0,
@@ -1393,7 +1540,7 @@ function updateTimerControlsUI(elapsedSeconds, liveExp, isRunning) {
     guidedMoveStartElapsed = 0;
   }
 
-  // Toggle live articulated SVG animation strictly while timer runs on Tab Progress
+  // Toggle visual gerakan 3D / gambar / SVG strictly while timer runs on Tab Progress
   const exerciseVisual = $('timerExerciseVisual');
   const motionTag = $('timerExerciseMotionTag');
   const shouldAnimate =
@@ -1403,7 +1550,11 @@ function updateTimerControlsUI(elapsedSeconds, liveExp, isRunning) {
     progressViewMode === 'timer';
   exerciseVisual?.classList.toggle('is-animating', shouldAnimate);
   motionTag?.classList.toggle('hidden', !shouldAnimate);
-  exerciseAnimator?.setRunning(shouldAnimate);
+  if (!fisikMeta) {
+    pauseExerciseMedia();
+  } else if (!shouldAnimate && currentStageMoveName) {
+    syncExerciseMediaStage(currentStageMoveName, false);
+  }
 
   if (elapsedSeconds === 0) {
     repBonusToastShown = false;
@@ -1717,6 +1868,7 @@ async function finalizeWorkoutSession({ surrendered = false } = {}) {
       const targetW = store.workouts.find((w) => w.id === workout.id);
       if (targetW) targetW.status = 'completed';
       store.profile = profData;
+      persistCurrentUserCache();
     }
 
     timer.reset();
@@ -1809,7 +1961,7 @@ function openCelebrationModal({
 
   $('celebrationModalBackdrop').classList.remove('hidden');
   refreshIcons();
-  celebrationScene?.triggerBurst(leveledUp || rankedUp);
+  ensureCelebrationScene()?.triggerBurst(leveledUp || rankedUp);
 }
 
 // ---------- Helper Periode & Auto-Refresh Leaderboard ----------
@@ -1864,11 +2016,21 @@ async function loadLeaderboard({ silent = false, showSkeleton = true } = {}) {
   const listEl = $('leaderboardList');
   const emptyEl = $('leaderboardEmpty');
 
+  let effectiveShowSkeleton = showSkeleton;
   if (showSkeleton) {
-    skeleton.classList.remove('hidden');
-    podiumEl.textContent = '';
-    listEl.textContent = '';
-    emptyEl.classList.add('hidden');
+    const cachedRows = loadLeaderboardCache(leaderboardPeriod);
+    if (cachedRows) {
+      skeleton.classList.add('hidden');
+      emptyEl.classList.add('hidden');
+      store.leaderboard = cachedRows;
+      renderLeaderboard(cachedRows);
+      effectiveShowSkeleton = false;
+    } else {
+      skeleton.classList.remove('hidden');
+      podiumEl.textContent = '';
+      listEl.textContent = '';
+      emptyEl.classList.add('hidden');
+    }
   }
 
   try {
@@ -1964,17 +2126,18 @@ async function loadLeaderboard({ silent = false, showSkeleton = true } = {}) {
     });
 
     store.leaderboard = rows;
+    saveLeaderboardCache(leaderboardPeriod, rows);
     renderLeaderboard(rows);
   } catch (err) {
     if (fetchSeq !== leaderboardFetchSeq) return;
     if (!silent && !isGuestMode()) {
       showToast(err.message || 'Gagal memuat papan peringkat.', 'error');
     }
-    if (showSkeleton) {
+    if (effectiveShowSkeleton) {
       emptyEl.classList.remove('hidden');
     }
   } finally {
-    if (fetchSeq === leaderboardFetchSeq && showSkeleton) {
+    if (fetchSeq === leaderboardFetchSeq && effectiveShowSkeleton) {
       skeleton.classList.add('hidden');
     }
   }
@@ -2251,8 +2414,15 @@ function updateAgeCalculation() {
 
 function renderProfilTab() {
   const guest = isGuestMode();
-  const profile = store.profile || { full_name: 'Tamu LevelUP', total_exp: 0 };
-  const lv = getLevelProgress(profile.total_exp).level;
+  const profile = store.profile || {
+    full_name: 'Tamu LevelUP',
+    total_exp: 0,
+    total_duration_seconds: 0,
+  };
+  const totalExp = Math.max(0, Number(profile.total_exp) || 0);
+  const totalDuration = Math.max(0, Number(profile.total_duration_seconds) || 0);
+  const progress = getLevelProgress(totalExp);
+  const lv = progress.level;
   const r = getRankInfo(lv);
 
   renderAvatarElement(
@@ -2262,12 +2432,57 @@ function renderProfilTab() {
     { id: profile.id, isCurrentUser: true }
   );
   $('profileDisplayName').textContent = guest ? 'Tamu LevelUP' : profile.full_name || 'Player Baru';
+
+  const username = profile.username || store.user?.user_metadata?.username || '';
   $('profileEmail').textContent = guest
     ? 'Belum masuk • Ketuk tombol untuk Masuk / Daftar'
     : store.mode === 'demo'
-    ? 'Mode Demo Lokal (data tersimpan di perangkat)'
+    ? 'Mode Demo Lokal'
+    : username
+    ? `@${username}`
     : store.user?.email || '';
-  $('profileRankBadge').textContent = `Rank ${r.rank} • ${r.label} • LV ${lv}`;
+
+  const rankBadge = $('profileRankBadge');
+  if (rankBadge) {
+    rankBadge.textContent = `Rank ${r.rank} • ${r.label} • LV ${lv}`;
+    rankBadge.style.borderColor = r.color;
+    rankBadge.style.color = r.color;
+  }
+
+  // Solo Leveling Status Strip & EXP Bar
+  const slLv = $('profileSlLevel');
+  const slRank = $('profileSlRank');
+  const slTitle = $('profileSlTitle');
+  if (slLv) slLv.textContent = `LV ${lv}`;
+  if (slRank) {
+    slRank.textContent = `RANK ${r.rank}`;
+    slRank.style.color = r.color;
+  }
+  if (slTitle) slTitle.textContent = r.label;
+
+  const slExpText = $('profileSlExpText');
+  const slExpFill = $('profileSlExpFill');
+  const slExpTrack = $('profileSlExpTrack');
+  if (slExpText) slExpText.textContent = `${progress.expInLevel} / ${progress.expNeeded} EXP`;
+  if (slExpFill) slExpFill.style.width = `${progress.percent.toFixed(1)}%`;
+  if (slExpTrack) slExpTrack.setAttribute('aria-valuenow', String(Math.round(progress.percent)));
+
+  // Solo Leveling 2x2 Attribute Grid (STR / INT / STA / QUEST)
+  let fisikSec = 0;
+  let iqSec = 0;
+  for (const s of store.sessions || []) {
+    const dur = Math.max(0, Number(s.duration_seconds) || 0);
+    if (s.category === 'Fisik') fisikSec += dur;
+    else if (s.category === 'IQ') iqSec += dur;
+  }
+  const strEl = $('profileStatStr');
+  const intEl = $('profileStatInt');
+  const staEl = $('profileStatSta');
+  const questEl = $('profileStatQuest');
+  if (strEl) strEl.textContent = formatDurationCompact(fisikSec);
+  if (intEl) intEl.textContent = formatDurationCompact(iqSec);
+  if (staEl) staEl.textContent = formatHoursMinutes(totalDuration);
+  if (questEl) questEl.textContent = `${(store.sessions || []).length} Sesi`;
 
   $('profileNameInput').value = guest ? '' : profile.full_name || '';
   $('profileBirthYearInput').value = !guest && profile.birth_year ? String(profile.birth_year) : '';
@@ -2275,11 +2490,13 @@ function renderProfilTab() {
 
   const logoutBtn = $('logoutBtn');
   if (logoutBtn) {
-    const labelText = guest ? 'Masuk / Daftar Akun' : 'Keluar';
+    const labelText = guest ? 'Masuk / Daftar Akun' : 'Keluar (Logout)';
     const iconName = guest ? 'log-in' : 'log-out';
     if (logoutBtn.dataset.guest !== String(guest)) {
       logoutBtn.dataset.guest = String(guest);
-      logoutBtn.className = guest ? 'btn btn-primary btn-full' : 'btn btn-danger-outline btn-full';
+      logoutBtn.className = guest
+        ? 'btn btn-primary btn-full sl-submit-btn'
+        : 'btn btn-danger-outline btn-full sl-logout-btn';
       logoutBtn.textContent = '';
       const ic = document.createElement('i');
       ic.setAttribute('data-lucide', iconName);
@@ -2390,6 +2607,7 @@ async function handleProfileSubmit(e) {
         .single();
       if (updateError) throw updateError;
       store.profile = updated;
+      persistCurrentUserCache();
     }
 
     pendingAvatarFile = null;
@@ -2564,13 +2782,20 @@ async function initApp() {
   // 2. Jam digital & tanggal real-time Indonesia
   initClock($('clockDate'), $('clockTime'));
 
-  // 3. Inisialisasi 3D Scenes (Three.js)
-  rankScene = new RankEmblemScene($('rankCanvasWrap'), $('rank3dFallback'));
-  ringScene = new ProgressRingScene($('progressRingCanvasWrap'), $('progressRingFallback'));
-  celebrationScene = new CelebrationScene(
-    $('celebrationCanvasWrap'),
-    $('celebrationIconFallback')
-  );
+  // 3. Lazy-init 3D Scenes agar intro video mulus tanpa berebut GPU
+  if (window.__levelupIntroDone) {
+    ensureRankScene();
+  } else {
+    window.addEventListener(
+      'levelup:intro-done',
+      () => {
+        if (store.activeTab === 'level' && !document.hidden) {
+          ensureRankScene()?.start();
+        }
+      },
+      { once: true }
+    );
+  }
   exerciseAnimator = new ExerciseAnimator($('timerExerciseSvgHost'));
 
   // 4. Inisialisasi Timer real-time + Anti-Cheat visibilitychange/blur
@@ -2587,7 +2812,6 @@ async function initApp() {
 
   // 5. Event Listeners Navigasi & Tombol Global
   $('headerThemeBtn').addEventListener('click', openThemeModal);
-  $('profileThemeBtn').addEventListener('click', openThemeModal);
   $('closeThemeModalBtn').addEventListener('click', () =>
     $('themeModalBackdrop').classList.add('hidden')
   );
@@ -2599,8 +2823,196 @@ async function initApp() {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  $('onboardingCtaBtn').addEventListener('click', () => switchTab('latihan'));
-  $('heroRankPill').addEventListener('click', openRankGuideSheet);
+  $('onboardingCtaBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    switchTab('latihan');
+  });
+  $('onboardingBanner')?.addEventListener('click', (e) => {
+    if (e.target.closest('#onboardingCtaBtn')) return;
+    onboardingBannerMinimized = !onboardingBannerMinimized;
+    renderLevelTab();
+  });
+  $('onboardingBanner')?.addEventListener('keydown', (e) => {
+    if (e.target.closest('#onboardingCtaBtn')) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onboardingBannerMinimized = !onboardingBannerMinimized;
+      renderLevelTab();
+    }
+  });
+
+  // Whole Rank Hero Card clickable (drag-safe agar geser putar 3D tidak memicu modal)
+  let rankCardDownX = 0;
+  let rankCardDownY = 0;
+  const rankHeroCardEl = $('rankHeroCard');
+  rankHeroCardEl?.addEventListener('pointerdown', (e) => {
+    rankCardDownX = e.clientX;
+    rankCardDownY = e.clientY;
+  });
+  rankHeroCardEl?.addEventListener('click', (e) => {
+    if (e.target.closest('#heroRankPill')) return;
+    const dx = Math.abs(e.clientX - rankCardDownX);
+    const dy = Math.abs(e.clientY - rankCardDownY);
+    if (dx > 8 || dy > 8) return;
+    openRankGuideSheet();
+  });
+  rankHeroCardEl?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openRankGuideSheet();
+    }
+  });
+
+  $('heroRankPill').addEventListener('click', (e) => {
+    e.stopPropagation();
+    openRankGuideSheet();
+  });
+
+  // Solo Leveling Stat Detail Modal (2x2 Grid Cards)
+  function appendStatDetailRow(container, keyText, valText) {
+    const row = document.createElement('div');
+    row.className = 'sl-detail-row';
+    const k = document.createElement('span');
+    k.className = 'sl-detail-key';
+    k.textContent = keyText;
+    const v = document.createElement('span');
+    v.className = 'sl-detail-val';
+    v.textContent = valText;
+    row.append(k, v);
+    container.appendChild(row);
+  }
+
+  function openStatDetailModal(statKey) {
+    const backdrop = $('statDetailModalBackdrop');
+    const titleEl = $('statDetailTitle');
+    const heroValEl = $('statDetailHeroValue');
+    const heroSubEl = $('statDetailHeroSub');
+    const barWrap = $('statDetailBarWrap');
+    const barPrimary = $('statDetailBarPrimary');
+    const barSecondary = $('statDetailBarSecondary');
+    const barLegend = $('statDetailBarLegend');
+    const rowsEl = $('statDetailRows');
+    if (!backdrop || !rowsEl) return;
+
+    const profile = store.profile || { total_exp: 0, total_duration_seconds: 0 };
+    const sessions = Array.isArray(store.sessions) ? store.sessions : [];
+    const totalExp = Math.max(0, Number(profile.total_exp) || 0);
+    const totalSec = Math.max(0, Number(profile.total_duration_seconds) || 0);
+    const progress = getLevelProgress(totalExp);
+    const rank = getRankInfo(progress.level);
+    const currentIdx = RANK_TIERS.findIndex((t) => t.rank === rank.rank);
+    const nextTier = currentIdx >= 0 && currentIdx + 1 < RANK_TIERS.length ? RANK_TIERS[currentIdx + 1] : null;
+
+    let fisikSec = 0;
+    let iqSec = 0;
+    let fisikExp = 0;
+    let iqExp = 0;
+    let fisikCount = 0;
+    let iqCount = 0;
+    let surrenderCount = 0;
+    for (const s of sessions) {
+      const dur = Math.max(0, Number(s.duration_seconds) || 0);
+      const exp = Math.max(0, Number(s.exp_earned) || 0);
+      if (s.category === 'Fisik') {
+        fisikSec += dur;
+        fisikExp += exp;
+        fisikCount += 1;
+      } else if (s.category === 'IQ') {
+        iqSec += dur;
+        iqExp += exp;
+        iqCount += 1;
+      }
+      if (getSessionStatus(s) === 'surrendered') surrenderCount += 1;
+    }
+
+    const catTotalSec = fisikSec + iqSec;
+    const fisikPct = catTotalSec > 0 ? Math.round((fisikSec / catTotalSec) * 100) : 0;
+    const iqPct = catTotalSec > 0 ? 100 - fisikPct : 0;
+    const avgSec = sessions.length > 0 ? Math.round(totalSec / sessions.length) : 0;
+    const avgExp = sessions.length > 0 ? Math.round(totalExp / sessions.length) : 0;
+    const completedCount = Math.max(0, sessions.length - surrenderCount);
+
+    rowsEl.textContent = '';
+    barLegend.textContent = '';
+    barWrap.classList.add('hidden');
+    barSecondary.style.width = '0%';
+
+    if (statKey === 'time') {
+      titleEl.textContent = 'Rincian Total Waktu';
+      heroValEl.textContent = formatHoursMinutes(totalSec);
+      heroSubEl.textContent = `${totalSec.toLocaleString('id-ID')} detik latihan tervalidasi`;
+      appendStatDetailRow(rowsEl, 'STR • Fisik', formatDurationCompact(fisikSec));
+      appendStatDetailRow(rowsEl, 'INT • IQ', formatDurationCompact(iqSec));
+      appendStatDetailRow(rowsEl, 'Rata-rata / Sesi', formatDurationCompact(avgSec));
+      appendStatDetailRow(rowsEl, 'Total Sesi', `${sessions.length} Sesi`);
+    } else if (statKey === 'exp') {
+      titleEl.textContent = 'Rincian Total EXP';
+      heroValEl.textContent = `${totalExp.toLocaleString('id-ID')} EXP`;
+      heroSubEl.textContent = `Rank ${rank.rank} (${rank.label}) • LV ${progress.level}`;
+      barWrap.classList.remove('hidden');
+      barPrimary.style.width = `${progress.percent.toFixed(1)}%`;
+      const lg1 = document.createElement('span');
+      lg1.textContent = `LV ${progress.level} (${progress.percent.toFixed(0)}%)`;
+      const lg2 = document.createElement('span');
+      lg2.textContent = `${progress.expInLevel} / ${progress.expNeeded} EXP`;
+      barLegend.append(lg1, lg2);
+      appendStatDetailRow(rowsEl, 'EXP Fisik', `+${fisikExp.toLocaleString('id-ID')} EXP`);
+      appendStatDetailRow(rowsEl, 'EXP IQ', `+${iqExp.toLocaleString('id-ID')} EXP`);
+      appendStatDetailRow(rowsEl, 'Kurang ke LV ' + (progress.level + 1), `${Math.max(0, progress.expNeeded - progress.expInLevel)} EXP`);
+      appendStatDetailRow(
+        rowsEl,
+        nextTier ? `Target Rank ${nextTier.rank}` : 'Rank Tertinggi',
+        nextTier ? `Kurang ${Math.max(0, nextTier.minExp - totalExp).toLocaleString('id-ID')} EXP` : 'Tercapai (Komandan)'
+      );
+    } else if (statKey === 'sessions') {
+      titleEl.textContent = 'Rincian Sesi Selesai';
+      heroValEl.textContent = `${sessions.length} Sesi`;
+      heroSubEl.textContent = `${completedCount} Tuntas • ${surrenderCount} Menyerah`;
+      appendStatDetailRow(rowsEl, 'Quest Fisik', `${fisikCount} Sesi`);
+      appendStatDetailRow(rowsEl, 'Quest IQ', `${iqCount} Sesi`);
+      appendStatDetailRow(rowsEl, 'Rata-rata EXP', `+${avgExp} EXP / sesi`);
+      appendStatDetailRow(rowsEl, 'Rata-rata Durasi', formatDurationCompact(avgSec));
+    } else {
+      titleEl.textContent = 'Rincian Rasio Fokus';
+      heroValEl.textContent = `${fisikPct}% / ${iqPct}%`;
+      heroSubEl.textContent =
+        catTotalSec === 0
+          ? 'Belum ada sesi — mulai latihan pertamamu'
+          : fisikPct > iqPct
+          ? 'Dominan: Latihan Fisik (STR)'
+          : iqPct > fisikPct
+          ? 'Dominan: Latihan IQ (INT)'
+          : 'Seimbang sempurna: Fisik & IQ';
+      barWrap.classList.remove('hidden');
+      barPrimary.style.width = `${fisikPct}%`;
+      barSecondary.style.width = `${iqPct}%`;
+      const lg1 = document.createElement('span');
+      lg1.textContent = `Fisik ${fisikPct}%`;
+      const lg2 = document.createElement('span');
+      lg2.textContent = `IQ ${iqPct}%`;
+      barLegend.append(lg1, lg2);
+      appendStatDetailRow(rowsEl, 'Durasi Fisik', formatDurationCompact(fisikSec));
+      appendStatDetailRow(rowsEl, 'Durasi IQ', formatDurationCompact(iqSec));
+      appendStatDetailRow(rowsEl, 'Sesi Fisik / IQ', `${fisikCount} / ${iqCount}`);
+      appendStatDetailRow(rowsEl, 'EXP Fisik / IQ', `${fisikExp} / ${iqExp}`);
+    }
+
+    backdrop.classList.remove('hidden');
+    refreshIcons();
+  }
+
+  document.querySelectorAll('.stat-card-btn').forEach((btn) => {
+    btn.addEventListener('click', () => openStatDetailModal(btn.dataset.statKey));
+  });
+  $('closeStatDetailBtn')?.addEventListener('click', () =>
+    $('statDetailModalBackdrop')?.classList.add('hidden')
+  );
+  $('closeStatDetailFooterBtn')?.addEventListener('click', () =>
+    $('statDetailModalBackdrop')?.classList.add('hidden')
+  );
+  $('statDetailModalBackdrop')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden');
+  });
   $('closeRankGuideBtn').addEventListener('click', closeRankGuideSheet);
   $('rankGuideSheetBackdrop').addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeRankGuideSheet();
@@ -2620,12 +3032,20 @@ async function initApp() {
   });
   updateRankPeriodUI(new Date());
 
-  // 2 Card Kategori Kiri-Kanan (Fisik & IQ)
+  // 2 Card Kategori Kiri-Kanan (Fisik & IQ) — klik lagi untuk minimize/tutup
   $('chooseFisikCard').addEventListener('click', () => {
+    if (activeLatihanMode === 'Fisik') {
+      setLatihanMode(null);
+      return;
+    }
     setLatihanMode('Fisik');
     $('fisikForm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   $('chooseIqCard').addEventListener('click', () => {
+    if (activeLatihanMode === 'IQ') {
+      setLatihanMode(null);
+      return;
+    }
     setLatihanMode('IQ');
     $('iqForm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
@@ -2688,7 +3108,16 @@ async function initApp() {
   const appShellEl = $('appShell');
   const handleGuestIntercept = (e) => {
     if (!isGuestMode()) return;
-    if (e.target.closest('#headerThemeBtn, #profileThemeBtn, #themeModalBackdrop, #rankPeriodFilter')) return;
+    if (
+      e.target.closest(
+        '#headerThemeBtn, #themeModalBackdrop, #rankPeriodFilter, #rankHeroCard, #rankGuideSheetBackdrop, .stat-card-btn, #statDetailModalBackdrop'
+      )
+    ) {
+      return;
+    }
+    if (e.target.closest('#onboardingBanner') && !e.target.closest('#onboardingCtaBtn')) {
+      return;
+    }
     if (e.target.closest('.bottom-nav')) {
       const navBtn = e.target.closest('.nav-item');
       if (navBtn && navBtn.dataset.tab === 'profil') {
@@ -2716,16 +3145,162 @@ async function initApp() {
   appShellEl?.addEventListener('click', handleGuestIntercept, true);
   appShellEl?.addEventListener('submit', handleGuestIntercept, true);
 
-  $('logoutBtn').addEventListener('click', async () => {
+  // ---------- Solo Leveling Cinematic Flows: Hapus Akun & Logout ----------
+  let deleteAnimRunning = false;
+  let logoutAnimRunning = false;
+
+  async function playGameOverDeleteSequence() {
+    if (deleteAnimRunning) return;
+    deleteAnimRunning = true;
+
+    const backdrop = $('deleteAccountModalBackdrop');
+    const confirmBtn = $('confirmDeleteAccountBtn');
+    const overlay = $('gameOverOverlay');
+    backdrop?.classList.add('hidden');
+    if (confirmBtn) confirmBtn.disabled = true;
+
+    // Hentikan animasi & timer agar fokus penuh ke transisi sinematik
+    stopLeaderboardAutoRefresh();
+    rankScene?.stop();
+    rankGuideScene?.stop();
+    ringScene?.stop();
+    celebrationScene?.stop();
+    pauseExerciseMedia();
+    timer?.reset();
+    pendingAvatarFile = null;
+    pendingAvatarDataUrl = null;
+
+    if (overlay) {
+      overlay.classList.remove('hidden', 'is-cracking', 'is-gameover', 'is-fading-out');
+      void overlay.offsetWidth; // Reflow agar animasi stroke-dashoffset mulai dari awal
+      overlay.classList.add('is-cracking');
+    }
+
+    // Hapus akun di background bersamaan dengan efek kaca retak
+    const deleteTask = deleteUserAccount().catch(() => {});
+
+    // Setelah retakan menyebar, gelap penuh + muncul tulisan GAME OVER
+    setTimeout(() => {
+      overlay?.classList.add('is-gameover');
+    }, 1050);
+
+    await deleteTask;
+
+    setTimeout(async () => {
+      overlay?.classList.add('is-fading-out');
+      setTimeout(async () => {
+        overlay?.classList.add('hidden');
+        overlay?.classList.remove('is-cracking', 'is-gameover', 'is-fading-out');
+        if (confirmBtn) confirmBtn.disabled = false;
+        deleteAnimRunning = false;
+        await enterGuestMode();
+        showToast('Akun telah dihapus. Anda kembali sebagai tamu.', 'info');
+      }, 450);
+    }, 3150);
+  }
+
+  async function playLogoutCrtSequence() {
+    if (logoutAnimRunning) return;
+    logoutAnimRunning = true;
+
+    const backdrop = $('logoutModalBackdrop');
+    const confirmBtn = $('confirmLogoutBtn');
+    const overlay = $('logoutCrtOverlay');
+    const standbyBox = $('logoutStandbyBox');
+    backdrop?.classList.add('hidden');
+    if (confirmBtn) confirmBtn.disabled = true;
+
+    stopLeaderboardAutoRefresh();
+    rankScene?.stop();
+    rankGuideScene?.stop();
+    ringScene?.stop();
+    celebrationScene?.stop();
+    pauseExerciseMedia();
+    timer?.reset();
+    pendingAvatarFile = null;
+    pendingAvatarDataUrl = null;
+
+    if (standbyBox) standbyBox.classList.add('hidden');
+    if (overlay) {
+      overlay.classList.remove('hidden', 'phase-tv-off', 'phase-standby');
+      overlay.classList.add('phase-message');
+    }
+
+    const signOutTask = signOutUser().catch(() => {});
+
+    // Fase 2: Efek televisi CRT mati
+    setTimeout(() => {
+      overlay?.classList.remove('phase-message');
+      overlay?.classList.add('phase-tv-off');
+    }, 1700);
+
+    await signOutTask;
+
+    // Fase 3: Keluar aplikasi (Android Native / Web close / Standby fallback)
+    setTimeout(() => {
+      if (window.LevelUPNative && typeof window.LevelUPNative.exitApp === 'function') {
+        try {
+          window.LevelUPNative.exitApp();
+          return;
+        } catch {
+          // Fallback ke mode standby bila native bridge tidak merespons
+        }
+      }
+      try {
+        window.close();
+      } catch {
+        // Browser modern biasanya memblokir window.close()
+      }
+      setTimeout(() => {
+        overlay?.classList.remove('phase-tv-off');
+        overlay?.classList.add('phase-standby');
+        standbyBox?.classList.remove('hidden');
+        if (confirmBtn) confirmBtn.disabled = false;
+        logoutAnimRunning = false;
+      }, 240);
+    }, 2600);
+  }
+
+  // Tombol Hapus Akun (di Pengaturan Sistem)
+  $('deleteAccountBtn')?.addEventListener('click', () => {
     if (isGuestMode()) {
       openAuthModal('login');
       return;
     }
-    timer?.reset();
-    pendingAvatarFile = null;
-    pendingAvatarDataUrl = null;
-    await signOutUser();
-    showToast('Anda telah keluar.', 'info');
+    $('deleteAccountModalBackdrop')?.classList.remove('hidden');
+    refreshIcons();
+  });
+  $('cancelDeleteAccountBtn')?.addEventListener('click', () => {
+    $('deleteAccountModalBackdrop')?.classList.add('hidden');
+  });
+  $('deleteAccountModalBackdrop')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden');
+  });
+  $('confirmDeleteAccountBtn')?.addEventListener('click', playGameOverDeleteSequence);
+
+  // Tombol Logout (munculkan popup konfirmasi Solo Leveling dulu)
+  $('logoutBtn')?.addEventListener('click', () => {
+    if (isGuestMode()) {
+      openAuthModal('login');
+      return;
+    }
+    $('logoutModalBackdrop')?.classList.remove('hidden');
+    refreshIcons();
+  });
+  $('cancelLogoutBtn')?.addEventListener('click', () => {
+    $('logoutModalBackdrop')?.classList.add('hidden');
+  });
+  $('logoutModalBackdrop')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden');
+  });
+  $('confirmLogoutBtn')?.addEventListener('click', playLogoutCrtSequence);
+
+  // Fallback web setelah CRT TV-off
+  $('reopenAfterLogoutBtn')?.addEventListener('click', async () => {
+    const overlay = $('logoutCrtOverlay');
+    overlay?.classList.add('hidden');
+    overlay?.classList.remove('phase-message', 'phase-tv-off', 'phase-standby');
+    $('logoutStandbyBox')?.classList.add('hidden');
     await enterGuestMode();
   });
 
@@ -2739,8 +3314,15 @@ async function initApp() {
     if (e.target === e.currentTarget) closeAuthModal();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('authScreen').classList.contains('hidden')) {
+    if (e.key !== 'Escape') return;
+    if (!$('authScreen').classList.contains('hidden')) {
       closeAuthModal();
+    } else if (!$('statDetailModalBackdrop')?.classList.contains('hidden')) {
+      $('statDetailModalBackdrop').classList.add('hidden');
+    } else if (!$('deleteAccountModalBackdrop')?.classList.contains('hidden')) {
+      $('deleteAccountModalBackdrop').classList.add('hidden');
+    } else if (!$('logoutModalBackdrop')?.classList.contains('hidden')) {
+      $('logoutModalBackdrop').classList.add('hidden');
     }
   });
 
@@ -2770,7 +3352,7 @@ async function initApp() {
       rankGuideScene?.stop();
       ringScene?.stop();
       celebrationScene?.stop();
-      exerciseAnimator?.stop();
+      pauseExerciseMedia();
     } else if (!$('appShell').classList.contains('hidden')) {
       const sheetOpen = !$('rankGuideSheetBackdrop').classList.contains('hidden');
       if (sheetOpen) {
@@ -2786,21 +3368,60 @@ async function initApp() {
         if (
           progressViewMode === 'timer' &&
           timer?.isRunning &&
-          parseFisikMeta(getSelectedWorkout())
+          parseFisikMeta(getSelectedWorkout()) &&
+          currentStageMoveName
         ) {
-          exerciseAnimator?.start();
+          syncExerciseMediaStage(currentStageMoveName, true);
         }
       }
     }
   });
 
-  // 6. Cek sesi login Supabase saat startup
+  // 6. Cek sesi login Supabase saat startup (Instant Offline-First Boot)
   if (isSupabaseConfigured()) {
     const session = await getActiveSupabaseSession();
     if (session?.user) {
       store.mode = 'supabase';
       store.user = session.user;
-      store.profile = await ensureSupabaseProfile(session.user);
+      const cached = loadUserCache(session.user.id);
+      if (cached?.profile) {
+        // Tampilkan data lokal langsung (0ms) lalu sync diam-diam di background
+        store.profile = cached.profile;
+        store.workouts = cached.workouts;
+        store.sessions = cached.sessions;
+        const firstActive = store.workouts.find((w) => w.status === 'active');
+        store.selectedWorkoutId = firstActive ? firstActive.id : null;
+        await enterAppShell();
+        (async () => {
+          try {
+            const freshProfile = await ensureSupabaseProfile(session.user);
+            if (freshProfile) {
+              store.profile = freshProfile;
+              persistCurrentUserCache();
+              renderAllTabs();
+            }
+          } catch {
+            // Sedang offline -> tetap pakai data cache
+          }
+          await hydrateUserData({ background: true });
+        })();
+        return;
+      }
+
+      try {
+        store.profile = await ensureSupabaseProfile(session.user);
+        persistCurrentUserCache();
+      } catch {
+        store.profile = {
+          id: session.user.id,
+          full_name: session.user.user_metadata?.full_name || 'Player Baru',
+          username: session.user.user_metadata?.username || null,
+          avatar_url: null,
+          birth_year: null,
+          total_exp: 0,
+          total_duration_seconds: 0,
+        };
+      }
       await enterAppShell();
       return;
     }
