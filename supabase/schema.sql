@@ -1,8 +1,13 @@
 -- ============================================================================
 -- LevelUP - Supabase PostgreSQL Schema Lengkap (Siap Copy-Paste & Idempotent)
--- Mencakup: Akun, Profil, Level, Rank, Latihan (Fisik/IQ), Progress (Sessions),
--- Leaderboard View, RLS Policies, Triggers, dan Storage Bucket 'avatars'.
--- Jalankan seluruh skrip ini di Dashboard Supabase -> SQL Editor -> New Query.
+-- Mencakup: Akun (Auto-Confirm tanpa verifikasi email), Profil, Level, Rank,
+-- Latihan (Fisik/IQ), Progress (Sessions), Leaderboard View (All-Time & Bulanan WIB),
+-- Index Performa, Grant & RLS Policies, Triggers, dan Storage Bucket 'avatars'.
+--
+-- Cara pakai:
+--   1. Buka Dashboard Supabase -> SQL Editor -> New Query.
+--   2. Tempel (paste) SELURUH skrip ini lalu klik Run.
+--   3. (Disarankan) Authentication -> Providers -> Email -> matikan "Confirm email".
 -- ============================================================================
 
 -- 0. Pastikan ekstensi UUID tersedia
@@ -16,7 +21,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   username TEXT UNIQUE,
   full_name TEXT NOT NULL DEFAULT 'Player Baru',
   avatar_url TEXT,
-  birth_year INT CHECK (birth_year >= 1920 AND birth_year <= 2025),
+  birth_year INT CHECK (birth_year >= 1920 AND birth_year <= 2030),
   total_exp INT NOT NULL DEFAULT 0 CHECK (total_exp >= 0),
   total_duration_seconds BIGINT NOT NULL DEFAULT 0 CHECK (total_duration_seconds >= 0),
   current_level INT GENERATED ALWAYS AS (
@@ -83,9 +88,9 @@ CREATE TABLE IF NOT EXISTS public.rank_tiers (
 
 INSERT INTO public.rank_tiers (rank_code, rank_label, min_level, max_level, min_exp, sort_order)
 VALUES
-  ('F', 'Pemula',   1,  4,    0, 1),
-  ('E', 'Pemula',   5,  9,  800, 2),
-  ('D', 'Senior',  10, 15, 4050, 3),
+  ('F', 'Pemula',   1,  4,     0, 1),
+  ('E', 'Pemula',   5,  9,   800, 2),
+  ('D', 'Senior',  10, 15,  4050, 3),
   ('C', 'Senior',  16, 22, 11250, 4),
   ('B', 'Veteran', 23, 30, 24200, 5),
   ('A', 'Komandan', 31, NULL, 45000, 6)
@@ -125,7 +130,7 @@ CREATE TABLE IF NOT EXISTS public.workout_sessions (
 );
 
 -- ----------------------------------------------------------------------------
--- 5. VIEW LEADERBOARD_VIEW (Tab Rank - Papan Peringkat Global)
+-- 5. VIEW LEADERBOARD (All-Time & Bulanan WIB / Reset Otomatis Tiap Bulan)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE VIEW public.leaderboard_view
 WITH (security_invoker = true) AS
@@ -160,6 +165,49 @@ GROUP BY
   p.updated_at
 ORDER BY p.total_duration_seconds DESC, p.total_exp DESC, p.created_at ASC;
 
+CREATE OR REPLACE VIEW public.leaderboard_monthly_view
+WITH (security_invoker = true) AS
+WITH month_bounds AS (
+  SELECT (date_trunc('month', NOW() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta') AS month_start
+),
+monthly_agg AS (
+  SELECT
+    ws.user_id,
+    COALESCE(SUM(ws.exp_earned), 0)::INT AS period_exp,
+    COALESCE(SUM(ws.duration_seconds), 0)::BIGINT AS period_duration_seconds,
+    COUNT(ws.id)::INT AS period_sessions
+  FROM public.workout_sessions ws
+  CROSS JOIN month_bounds mb
+  WHERE ws.completed_at >= mb.month_start
+  GROUP BY ws.user_id
+)
+SELECT
+  ROW_NUMBER() OVER (
+    ORDER BY COALESCE(ma.period_duration_seconds, 0) DESC,
+             COALESCE(ma.period_exp, 0) DESC,
+             p.total_exp DESC,
+             p.created_at ASC
+  ) AS rank_position,
+  p.id,
+  p.full_name,
+  p.avatar_url,
+  p.birth_year,
+  p.total_exp,
+  p.total_duration_seconds,
+  p.current_level,
+  p.current_rank,
+  p.rank_label,
+  COALESCE(ma.period_exp, 0)::INT AS period_exp,
+  COALESCE(ma.period_duration_seconds, 0)::BIGINT AS period_duration_seconds,
+  COALESCE(ma.period_sessions, 0)::INT AS period_sessions,
+  p.updated_at
+FROM public.profiles p
+LEFT JOIN monthly_agg ma ON ma.user_id = p.id
+ORDER BY COALESCE(ma.period_duration_seconds, 0) DESC,
+         COALESCE(ma.period_exp, 0) DESC,
+         p.total_exp DESC,
+         p.created_at ASC;
+
 -- ----------------------------------------------------------------------------
 -- 6. INDEX PERFORMA
 -- ----------------------------------------------------------------------------
@@ -171,6 +219,9 @@ CREATE INDEX IF NOT EXISTS idx_workouts_user_status
 
 CREATE INDEX IF NOT EXISTS idx_sessions_user_completed
   ON public.workout_sessions (user_id, completed_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_completed_at
+  ON public.workout_sessions (completed_at DESC);
 
 -- ----------------------------------------------------------------------------
 -- 7. HAK AKSES (GRANT) & ROW LEVEL SECURITY (RLS) POLICIES
@@ -188,6 +239,7 @@ GRANT SELECT ON TABLE public.workout_sessions TO anon;
 GRANT SELECT, INSERT ON TABLE public.workout_sessions TO authenticated;
 
 GRANT SELECT ON TABLE public.leaderboard_view TO anon, authenticated;
+GRANT SELECT ON TABLE public.leaderboard_monthly_view TO anon, authenticated;
 
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
 
@@ -245,8 +297,27 @@ CREATE POLICY "Users insert own sessions"
   WITH CHECK (auth.uid() = user_id);
 
 -- ----------------------------------------------------------------------------
--- 8. TRIGGERS (Auto Create Profile saat Register & Auto Update Timestamp)
+-- 8. TRIGGERS (Auto-Confirm User Baru, Auto-Create Profile & Updated At)
 -- ----------------------------------------------------------------------------
+-- Auto-confirm email saat user baru daftar (agar form login username bisa langsung masuk)
+CREATE OR REPLACE FUNCTION public.auto_confirm_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  NEW.email_confirmed_at := COALESCE(NEW.email_confirmed_at, NOW());
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_auto_confirm ON auth.users;
+CREATE TRIGGER on_auth_user_auto_confirm
+  BEFORE INSERT ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.auto_confirm_new_user();
+
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -258,7 +329,7 @@ DECLARE
 BEGIN
   v_birth_year := CASE
     WHEN (NEW.raw_user_meta_data ->> 'birth_year') ~ '^\d{4}$'
-      AND (NEW.raw_user_meta_data ->> 'birth_year')::INT BETWEEN 1920 AND 2025
+      AND (NEW.raw_user_meta_data ->> 'birth_year')::INT BETWEEN 1920 AND 2030
     THEN (NEW.raw_user_meta_data ->> 'birth_year')::INT
     ELSE NULL
   END;
@@ -353,7 +424,7 @@ CREATE POLICY "Users can delete own avatar"
   );
 
 -- ----------------------------------------------------------------------------
--- 10. KONFIRMASI & BACKFILL AKUN YANG SUDAH TERDAFTAR + RELOAD SCHEMA CACHE
+-- 10. KONFIRMASI & BACKFILL AKUN LAMA + RELOAD SCHEMA CACHE
 -- ----------------------------------------------------------------------------
 UPDATE auth.users
 SET email_confirmed_at = NOW()
@@ -366,7 +437,7 @@ SELECT
   COALESCE(NULLIF(TRIM(u.raw_user_meta_data ->> 'full_name'), ''), 'Player Baru'),
   CASE
     WHEN (u.raw_user_meta_data ->> 'birth_year') ~ '^\d{4}$'
-      AND (u.raw_user_meta_data ->> 'birth_year')::INT BETWEEN 1920 AND 2025
+      AND (u.raw_user_meta_data ->> 'birth_year')::INT BETWEEN 1920 AND 2030
     THEN (u.raw_user_meta_data ->> 'birth_year')::INT
     ELSE NULL
   END,

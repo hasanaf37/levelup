@@ -539,6 +539,22 @@ img {
   max-width: 34ch;
 }
 
+.onboarding-slogan {
+  width: 100%;
+  margin: 2px 0;
+  padding: 10px 13px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent-primary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1.45;
+  color: var(--accent-primary);
+  text-align: center;
+}
+
 .rank-hero-card {
   position: relative;
   overflow: hidden;
@@ -2585,10 +2601,67 @@ img {
   color: var(--accent-primary);
 }
 
+.podium-exp {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
 .podium-rank-label {
   font-size: 0.65rem;
   font-weight: 700;
   color: var(--text-secondary);
+}
+
+.rank-section-heading {
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rank-heading-text {
+  min-width: 0;
+  flex: 1 1 150px;
+}
+
+.rank-period-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.rank-period-btn {
+  padding: 5px 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.rank-period-btn:hover:not(.active) {
+  color: var(--text-primary);
+}
+
+.rank-period-btn:active {
+  transform: scale(0.95);
+}
+
+.rank-period-btn.active {
+  background: var(--accent-gradient);
+  color: #FFFFFF;
+  box-shadow: var(--accent-glow);
 }
 
 .leaderboard-list {

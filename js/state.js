@@ -47,7 +47,76 @@ export const LEVEL_EXP_DIVISOR = 50;
 export const STORAGE_KEYS = {
   theme: 'levelup_theme',
   demoState: 'levelup_demo_state_v1',
+  userAvatarBg: 'levelup_user_avatar_bg_v1',
 };
+
+/**
+ * Palet 14 warna gradien cerah untuk background avatar profil (user & bot).
+ * Kontras tinggi dengan inisial putih agar tidak monoton hanya biru.
+ */
+export const AVATAR_GRADIENTS = [
+  'linear-gradient(135deg, #F43F5E 0%, #FB7185 100%)', // Rose Coral
+  'linear-gradient(135deg, #10B981 0%, #34D399 100%)', // Emerald Mint
+  'linear-gradient(135deg, #D97706 0%, #FBBF24 100%)', // Amber Gold
+  'linear-gradient(135deg, #7C3AED 0%, #A855F7 100%)', // Violet Berry
+  'linear-gradient(135deg, #EA580C 0%, #FB923C 100%)', // Sunset Orange
+  'linear-gradient(135deg, #0D9488 0%, #2DD4BF 100%)', // Teal Lagoon
+  'linear-gradient(135deg, #DB2777 0%, #F472B6 100%)', // Magenta Fuchsia
+  'linear-gradient(135deg, #BE123C 0%, #E11D48 100%)', // Crimson Ruby
+  'linear-gradient(135deg, #65A30D 0%, #84CC16 100%)', // Lime Jade
+  'linear-gradient(135deg, #4338CA 0%, #6366F1 100%)', // Royal Indigo
+  'linear-gradient(135deg, #E11D48 0%, #FB923C 100%)', // Flamingo Peach
+  'linear-gradient(135deg, #9333EA 0%, #EC4899 100%)', // Orchid Plum
+  'linear-gradient(135deg, #0284C7 0%, #38BDF8 100%)', // Ocean Cyan
+  'linear-gradient(135deg, #B45309 0%, #EA580C 100%)', // Terracotta Bronze
+];
+
+function stableStringHash(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/**
+ * Mengambil atau mengacak 1 warna background profil user SEKALI saat awal buka
+ * aplikasi, lalu menguncinya selamanya di localStorage.
+ */
+export function getOrCreateUserAvatarBg() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEYS.userAvatarBg);
+    if (saved && AVATAR_GRADIENTS.includes(saved)) {
+      return saved;
+    }
+    const picked = AVATAR_GRADIENTS[Math.floor(Math.random() * AVATAR_GRADIENTS.length)];
+    localStorage.setItem(STORAGE_KEYS.userAvatarBg, picked);
+    return picked;
+  } catch {
+    return AVATAR_GRADIENTS[0];
+  }
+}
+
+/**
+ * Menentukan warna gradien latar avatar untuk user maupun bot/player lain.
+ */
+export function getAvatarGradientForProfile({
+  id = '',
+  fullName = '',
+  isCurrentUser = false,
+  avatarBg = '',
+} = {}) {
+  if (avatarBg && typeof avatarBg === 'string' && avatarBg.startsWith('linear-gradient')) {
+    return avatarBg;
+  }
+  if (isCurrentUser) {
+    return getOrCreateUserAvatarBg();
+  }
+  const key = String(id || fullName || 'player').trim() || 'player';
+  const idx = stableStringHash(key) % AVATAR_GRADIENTS.length;
+  return AVATAR_GRADIENTS[idx];
+}
 
 /**
  * Daftar preset tema campuran warna (4 Gelap + 2 Terang) yang nyaman di mata.
@@ -1031,4 +1100,163 @@ export function saveDemoState(overrideState = null) {
   } catch {
     // Kuota localStorage penuh (misal foto besar), tidak menghentikan aplikasi
   }
+}
+
+// ---------- Motivasi & Slogan Harian (Berubah Otomatis Tiap Hari WIB) ----------
+export const DAILY_MOTIVATION_POOL = [
+  {
+    motivation: 'Setiap menit latihan hari ini adalah investasi nyata untuk tubuh yang lebih kuat dan pikiran yang lebih tajam.',
+    slogan: 'Konsistensi kecil setiap hari mengalahkan niat besar yang ditunda.',
+  },
+  {
+    motivation: 'Jangan tunggu mood bagus untuk mulai bergerak. Cukup satu sesi pendek hari ini dan lihat EXP-mu naik.',
+    slogan: 'Mulai dulu, sempurna belakangan — Rank naik lewat aksi nyata.',
+  },
+  {
+    motivation: 'Tubuh kuat dan otak terasah dibangun lewat disiplin harian, bukan keberuntungan sesaat.',
+    slogan: 'Keringat dan fokus hari ini adalah kekuatanmu besok.',
+  },
+  {
+    motivation: 'Tidak ada progres yang terlalu kecil. Sepuluh detik pertama selalu lebih berharga daripada nol.',
+    slogan: 'Naik level satu repetisi dan satu halaman demi satu waktu.',
+  },
+  {
+    motivation: 'Rivalmu di papan peringkat sedang berlatih. Jadikan hari ini alasan untuk melangkah lebih jauh.',
+    slogan: 'Lawannya bukan orang lain, tapi versi dirimu kemarin.',
+  },
+  {
+    motivation: 'Fokus pada Fisik membangun stamina, fokus pada IQ membangun masa depan. Keduanya ada di tanganmu.',
+    slogan: 'Otot kuat, pikiran cepat, rank melesat.',
+  },
+  {
+    motivation: 'Lelah itu sementara, tapi rasa bangga saat naik Level akan bertahan jauh lebih lama.',
+    slogan: 'Saat ingin berhenti, ingat alasanmu menekan tombol Mulai.',
+  },
+  {
+    motivation: 'Hari baru berarti peluang EXP baru. Pilih satu target yang realistis lalu tuntaskan sampai akhir.',
+    slogan: 'Hadir, fokus, tuntaskan — ulangi setiap hari.',
+  },
+  {
+    motivation: 'Disiplin adalah jembatan antara siapa dirimu sekarang dan Rank Komandan yang ingin kamu capai.',
+    slogan: 'Motivasi menyalakan api, disiplin menjaganya tetap berkobar.',
+  },
+  {
+    motivation: 'Otak yang terlatih membuatmu lebih tenang menghadapi masalah, tubuh yang bugar membuatmu tahan banting.',
+    slogan: 'Asah logika, tempa tenaga, taklukkan harimu.',
+  },
+  {
+    motivation: 'Satu sesi hari ini cukup untuk menjaga momentum tetap hidup. Jangan biarkan rantaimu terputus.',
+    slogan: 'Momentum adalah senjata terkuat seorang pemenang.',
+  },
+  {
+    motivation: 'Rasa malas hanya menang kalau kamu memberinya kesempatan pertama. Rebut kembali kendali harimu sekarang.',
+    slogan: 'Kalahkan alasan sebelum alasan mengalahkan mimpimu.',
+  },
+  {
+    motivation: 'Latihan yang terasa berat hari ini akan menjadi pemanasan biasa beberapa minggu ke depan.',
+    slogan: 'Hari ini sulit, besok jadi kebiasaan, lusa jadi kekuatan.',
+  },
+  {
+    motivation: 'Tidak perlu langsung sempurna. Cukup jadilah 1% lebih baik daripada dirimu saat bangun pagi tadi.',
+    slogan: '1% lebih baik setiap hari berarti lompatan besar dalam setahun.',
+  },
+  {
+    motivation: 'Waktu tetap berjalan entah kamu berlatih atau diam. Ubah menit yang lewat menjadi EXP berharga.',
+    slogan: 'Waktu yang dipakai berlatih tak pernah terbuang sia-sia.',
+  },
+  {
+    motivation: 'Tantangan bukan penghalang, melainkan misi harian untuk membuka potensi tersembunyimu.',
+    slogan: 'Misi diterima — saatnya buktikan batas barumu.',
+  },
+  {
+    motivation: 'Mulai dari gerakan sederhana atau bacaan singkat. Yang penting hatimu dan fokusmu hadir sepenuhnya.',
+    slogan: 'Fokus tajam menghasilkan progres yang tak terbantahkan.',
+  },
+  {
+    motivation: 'Setiap tetes usaha yang tidak dilihat orang lain sedang membentuk dirimu di balik layar.',
+    slogan: 'Latih dalam diam, biarkan Rank dan hasilmu berbicara.',
+  },
+  {
+    motivation: 'Menjaga kesehatan Fisik dan ketajaman IQ adalah bentuk hadiah terbaik yang bisa kamu beri untuk diri sendiri.',
+    slogan: 'Rawat dirimu hari ini agar siap menghadapi esok.',
+  },
+  {
+    motivation: 'Progres sejati tidak datang dari satu lonjakan besar, melainkan dari keberanian mengulang hal baik.',
+    slogan: 'Kebiasaan baik hari ini adalah takhta besok.',
+  },
+  {
+    motivation: 'Satu detik yang kamu dedikasikan untuk berkembang sudah memisahkanmu dari dirimu yang lama.',
+    slogan: 'Bangkit lebih cepat, bergerak lebih mantap.',
+  },
+  {
+    motivation: 'Kamu punya semua yang dibutuhkan untuk memulai sesi sekarang. Tarik napas dalam dan jalankan.',
+    slogan: 'Berani mulai adalah setengah dari kemenangan.',
+  },
+  {
+    motivation: 'Ingat, setiap Komandan pernah berada di Rank F. Yang membedakan hanyalah siapa yang terus melangkah.',
+    slogan: 'Semua legenda dimulai dari Level 1.',
+  },
+  {
+    motivation: 'Jangan membandingkan langkah pertamamu dengan langkah keseratus orang lain. Fokus pada progresmu.',
+    slogan: 'Kecepatanmu tidak masalah selama arahmu tetap maju.',
+  },
+  {
+    motivation: 'Satu sesi fokus tanpa distraksi jauh lebih bermakna daripada berjam-jam tanpa arah.',
+    slogan: 'Tenangkan pikiran, kunci target, eksekusi.',
+  },
+  {
+    motivation: 'Hari ini mungkin terasa sibuk, tapi selalu ada ruang untuk satu langkah pengembangan diri.',
+    slogan: 'Buat waktu untuk berkembang, bukan alasan untuk menunda.',
+  },
+  {
+    motivation: 'Semakin sering kamu melatih konsistensi, semakin ringan rasanya menaklukkan target yang lebih tinggi.',
+    slogan: 'Latih mental juara sebelum hadiah juara tiba.',
+  },
+  {
+    motivation: 'Setiap latihan yang kamu selesaikan adalah bukti bahwa kamu bisa menepati janji pada diri sendiri.',
+    slogan: 'Janji pada diri sendiri adalah kontrak paling penting.',
+  },
+  {
+    motivation: 'Jadikan rasa penasaran dan semangat belajar sebagai bahan bakar utamamu sepanjang hari ini.',
+    slogan: 'Terus belajar, terus bergerak, terus LevelUP.',
+  },
+  {
+    motivation: 'Taklukkan target hari ini dengan energi positif. Tubuh dan pikiranmu akan berterima kasih nanti.',
+    slogan: 'Hari ini milik orang yang berani bertindak sekarang.',
+  },
+];
+
+function hashStringFNV1a(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/**
+ * Menghasilkan kata motivasi & slogan harian acak deterministik (WIB)
+ * yang otomatis berganti setiap tengah malam tanpa mengulang hari berurutan.
+ */
+export function getDailyMotivation(now = new Date(), userSeed = '') {
+  const WIB_OFFSET_MS = 7 * 3600 * 1000;
+  const wib = new Date(now.getTime() + WIB_OFFSET_MS);
+  const y = wib.getUTCFullYear();
+  const m = wib.getUTCMonth();
+  const d = wib.getUTCDate();
+  const dateStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+  const dayNumber = Math.floor(Date.UTC(y, m, d) / 86400000);
+  const total = DAILY_MOTIVATION_POOL.length;
+  const offset = hashStringFNV1a(String(userSeed || 'levelup')) % total;
+  // gcd(7, 30) = 1 -> siklus acak penuh 30 hari tanpa duplikat berurutan
+  const idx = (((dayNumber * 7 + offset) % total) + total) % total;
+  const picked = DAILY_MOTIVATION_POOL[idx];
+
+  return {
+    dateStr,
+    motivation: picked.motivation,
+    slogan: picked.slogan,
+  };
 }

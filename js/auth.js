@@ -121,12 +121,16 @@ export async function ensureSupabaseProfile(
       .trim()
       .slice(0, 40) || 'Player Baru';
 
+  const cleanUsername = normalizeUsername(user.user_metadata?.username);
   const insertPayload = {
     id: user.id,
     full_name: cleanName,
     total_exp: 0,
     total_duration_seconds: 0,
   };
+  if (cleanUsername) {
+    insertPayload.username = cleanUsername;
+  }
   if (resolvedBirthYear) {
     insertPayload.birth_year = resolvedBirthYear;
   }
@@ -189,11 +193,31 @@ export async function signUpWithUsername({ fullName, username: rawUsername, pass
 
   if (error) throw new Error(mapAuthErrorMessage(error));
 
-  // Jika Confirm email dinonaktifkan di Supabase, session langsung aktif
-  if (data.session && data.user) {
+  // Jika Confirm email dinonaktifkan di Supabase, session langsung aktif.
+  // Fallback: jika trigger auto-confirm SQL sudah mengisi email_confirmed_at,
+  // coba login otomatis sekali agar user langsung masuk ke aplikasi.
+  let activeSession = data.session;
+  let activeUser = data.user;
+  if (activeUser && !activeSession) {
+    try {
+      const { data: loginData, error: loginError } = await supabase.auth.signInWithPassword({
+        email: usernameToAuthEmail(check.username),
+        password,
+      });
+      if (!loginError && loginData?.session && loginData?.user) {
+        activeSession = loginData.session;
+        activeUser = loginData.user;
+      }
+    } catch {
+      // Biarkan fallback mengembalikan data registrasi asli
+    }
+  }
+
+  if (activeSession && activeUser) {
     store.mode = 'supabase';
-    store.user = data.user;
-    store.profile = await ensureSupabaseProfile(data.user, cleanName, birthYear);
+    store.user = activeUser;
+    store.profile = await ensureSupabaseProfile(activeUser, cleanName, birthYear);
+    return { ...data, session: activeSession, user: activeUser };
   }
   return data;
 }

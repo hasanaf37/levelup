@@ -230,14 +230,16 @@
     <main class="app-main">
       <!-- ==================== TAB 1: RANK (LEADERBOARD) ==================== -->
       <section id="tab-rank" class="tab-view" aria-label="Leaderboard Rank Global">
-        <div class="section-heading">
-          <div>
+        <div class="section-heading rank-section-heading">
+          <div class="rank-heading-text">
             <h2 class="section-title"><i data-lucide="trophy"></i> Papan Peringkat</h2>
-            <p class="section-subtitle">Urut berdasarkan total waktu latihan nyata</p>
+            <p id="rankPeriodSubtitle" class="section-subtitle">Top Bulan Ini • Reset otomatis tiap awal bulan</p>
           </div>
-          <button type="button" id="refreshLeaderboardBtn" class="icon-btn" aria-label="Muat ulang leaderboard" title="Muat Ulang">
-            <i data-lucide="refresh-cw"></i>
-          </button>
+          <div id="rankPeriodFilter" class="rank-period-filter" role="tablist" aria-label="Filter periode papan peringkat">
+            <button type="button" class="rank-period-btn" data-period="day" role="tab" aria-selected="false">Hari</button>
+            <button type="button" class="rank-period-btn active" data-period="month" role="tab" aria-selected="true">Bulan</button>
+            <button type="button" class="rank-period-btn" data-period="year" role="tab" aria-selected="false">Tahun</button>
+          </div>
         </div>
 
         <div id="leaderboardSkeleton" class="leaderboard-list hidden" aria-hidden="true">
@@ -374,17 +376,18 @@
 
       <!-- ==================== TAB 3: LEVEL (DEFAULT HOME) ================== -->
       <section id="tab-level" class="tab-view active" aria-label="Status Level dan Statistik">
-        <!-- First-Time Onboarding Card -->
+        <!-- First-Time Onboarding / Daily Motivation Card -->
         <div id="onboardingBanner" class="onboarding-banner hidden">
           <span class="onboarding-tag">
             <i data-lucide="sparkles"></i>
-            <span>Petualangan Dimulai</span>
+            <span id="onboardingTagText">Petualangan Dimulai</span>
           </span>
-          <h2 class="onboarding-title">Mulai LevelUP Dirimu Sekarang!</h2>
-          <p class="onboarding-desc">Catat sesi latihan Fisik atau IQ pertamamu dan lihat EXP, Level, serta 3D Emblem Rank milikmu berkembang.</p>
+          <h2 id="onboardingTitle" class="onboarding-title">Mulai LevelUP Dirimu Sekarang!</h2>
+          <p id="onboardingDesc" class="onboarding-desc">Catat sesi latihan Fisik atau IQ pertamamu dan lihat EXP, Level, serta 3D Emblem Rank milikmu berkembang.</p>
+          <blockquote id="onboardingSlogan" class="onboarding-slogan hidden"></blockquote>
           <button type="button" id="onboardingCtaBtn" class="btn btn-primary btn-full">
             <i data-lucide="rocket"></i>
-            <span>Buat Latihan Pertamaku</span>
+            <span id="onboardingCtaText">Buat Latihan Pertamaku</span>
           </button>
         </div>
 

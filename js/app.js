@@ -30,8 +30,17 @@ import {
   formatTimerClock,
   formatDateTimeID,
   sanitizeAvatarUrl,
+  getOrCreateUserAvatarBg,
+  getAvatarGradientForProfile,
+  getDailyMotivation,
   saveDemoState,
 } from './state.js';
+import { getDailyBots, getBotSessions, getPeriodRangeWib } from './bots.js';
+
+let leaderboardPeriod = 'month'; // Default: reset otomatis tiap awal bulan (WIB)
+let leaderboardAutoRefreshId = null;
+let leaderboardFetchSeq = 0;
+const LEADERBOARD_AUTO_REFRESH_MS = 30000;
 import { initClock } from './clock.js';
 import { RankEmblemScene, ProgressRingScene, CelebrationScene } from './threeScene.js';
 import { ExerciseAnimator } from './exerciseAnimator.js';
@@ -56,10 +65,16 @@ function refreshIcons() {
   }
 }
 
-/** Membuat elemen teks avatar (atau <img> aman jika avatar_url valid) */
-function renderAvatarElement(container, name, avatarUrl) {
+/** Membuat elemen teks avatar berwarna unik permanen (atau <img> aman jika avatar_url valid) */
+function renderAvatarElement(container, name, avatarUrl, options = {}) {
   if (!container) return;
   container.textContent = '';
+  container.style.background = getAvatarGradientForProfile({
+    id: options.id,
+    fullName: name,
+    isCurrentUser: Boolean(options.isCurrentUser),
+    avatarBg: options.avatarBg || '',
+  });
   const safeUrl = sanitizeAvatarUrl(avatarUrl);
   if (safeUrl) {
     const img = document.createElement('img');
@@ -436,11 +451,13 @@ function switchTab(tabName) {
 
   // Optimasi baterai: jalankan hanya loop 3D/animasi tab yang sedang terlihat
   if (target === 'level') {
+    stopLeaderboardAutoRefresh();
     rankScene?.start();
     ringScene?.stop();
     exerciseAnimator?.stop();
     renderLevelTab();
   } else if (target === 'progress') {
+    stopLeaderboardAutoRefresh();
     rankScene?.stop();
     if (!timer?.isRunning && (timer?.getElapsedSeconds() || 0) === 0) {
       progressViewMode = 'list';
@@ -451,12 +468,16 @@ function switchTab(tabName) {
     ringScene?.stop();
     exerciseAnimator?.stop();
     if (target === 'rank') {
-      loadLeaderboard();
-    } else if (target === 'latihan') {
-      setLatihanMode(null);
-      renderLatihanTab();
-    } else if (target === 'profil') {
-      renderProfilTab();
+      loadLeaderboard({ showSkeleton: true });
+      startLeaderboardAutoRefresh();
+    } else {
+      stopLeaderboardAutoRefresh();
+      if (target === 'latihan') {
+        setLatihanMode(null);
+        renderLatihanTab();
+      } else if (target === 'profil') {
+        renderProfilTab();
+      }
     }
   }
 
@@ -527,9 +548,44 @@ function renderLevelTab() {
   const progress = getLevelProgress(totalExp);
   const rank = getRankInfo(progress.level);
 
-  // First-time onboarding banner
+  // Onboarding Banner (Guest) / Greeting & Motivasi Harian (Sudah Login)
   const firstTime = isFirstTimeUser(profile, store.sessions);
-  $('onboardingBanner')?.classList.toggle('hidden', !firstTime);
+  const banner = $('onboardingBanner');
+  if (banner) {
+    banner.classList.remove('hidden');
+    const tagText = $('onboardingTagText');
+    const titleEl = $('onboardingTitle');
+    const descEl = $('onboardingDesc');
+    const sloganEl = $('onboardingSlogan');
+    const ctaText = $('onboardingCtaText');
+
+    if (!isGuestMode()) {
+      const displayName = String(profile.full_name || 'Player').trim() || 'Player';
+      const daily = getDailyMotivation(new Date(), store.user?.id || displayName);
+      if (tagText) tagText.textContent = 'Semangat Hari Ini';
+      if (titleEl) titleEl.textContent = `Halo, ${displayName}! 👋`;
+      if (descEl) descEl.textContent = daily.motivation;
+      if (sloganEl) {
+        sloganEl.textContent = `“${daily.slogan}”`;
+        sloganEl.classList.remove('hidden');
+      }
+      if (ctaText) {
+        ctaText.textContent = firstTime ? 'Buat Latihan Pertamaku' : 'Mulai Latihan Hari Ini';
+      }
+    } else {
+      if (tagText) tagText.textContent = 'Petualangan Dimulai';
+      if (titleEl) titleEl.textContent = 'Mulai LevelUP Dirimu Sekarang!';
+      if (descEl) {
+        descEl.textContent =
+          'Catat sesi latihan Fisik atau IQ pertamamu dan lihat EXP, Level, serta 3D Emblem Rank milikmu berkembang.';
+      }
+      if (sloganEl) {
+        sloganEl.textContent = '';
+        sloganEl.classList.add('hidden');
+      }
+      if (ctaText) ctaText.textContent = 'Buat Latihan Pertamaku';
+    }
+  }
 
   // Hero Rank color token
   const heroCard = $('rankHeroCard');
@@ -1674,6 +1730,7 @@ async function finalizeWorkoutSession({ surrendered = false } = {}) {
     $('surrenderModalBackdrop')?.classList.add('hidden');
 
     renderAllTabs();
+    loadLeaderboard({ silent: true, showSkeleton: false });
 
     if (surrendered) {
       showToast(
@@ -1755,44 +1812,171 @@ function openCelebrationModal({
   celebrationScene?.triggerBurst(leveledUp || rankedUp);
 }
 
+// ---------- Helper Periode & Auto-Refresh Leaderboard ----------
+function updateRankPeriodUI(now = new Date()) {
+  const range = getPeriodRangeWib(leaderboardPeriod, now);
+  const subtitleEl = $('rankPeriodSubtitle');
+  if (subtitleEl) subtitleEl.textContent = range.subtitle;
+
+  document.querySelectorAll('#rankPeriodFilter .rank-period-btn').forEach((btn) => {
+    const active = btn.dataset.period === range.period;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+}
+
+function setLeaderboardPeriod(period) {
+  const normalized = period === 'day' || period === 'year' ? period : 'month';
+  if (leaderboardPeriod === normalized) return;
+  leaderboardPeriod = normalized;
+  updateRankPeriodUI(new Date());
+  loadLeaderboard({ showSkeleton: true });
+}
+
+function stopLeaderboardAutoRefresh() {
+  if (leaderboardAutoRefreshId !== null) {
+    clearInterval(leaderboardAutoRefreshId);
+    leaderboardAutoRefreshId = null;
+  }
+}
+
+function startLeaderboardAutoRefresh() {
+  stopLeaderboardAutoRefresh();
+  if (store.activeTab !== 'rank' || document.hidden) return;
+  leaderboardAutoRefreshId = window.setInterval(() => {
+    if (store.activeTab === 'rank' && !document.hidden) {
+      loadLeaderboard({ silent: true, showSkeleton: false });
+    } else {
+      stopLeaderboardAutoRefresh();
+    }
+  }, LEADERBOARD_AUTO_REFRESH_MS);
+}
+
 // ---------- Render Tab 1: RANK (LEADERBOARD) ----------
-async function loadLeaderboard({ silent = false } = {}) {
+async function loadLeaderboard({ silent = false, showSkeleton = true } = {}) {
+  const fetchSeq = ++leaderboardFetchSeq;
+  const now = new Date();
+  const range = getPeriodRangeWib(leaderboardPeriod, now);
+  updateRankPeriodUI(now);
+
   const skeleton = $('leaderboardSkeleton');
   const podiumEl = $('podiumGrid');
   const listEl = $('leaderboardList');
   const emptyEl = $('leaderboardEmpty');
 
-  skeleton.classList.remove('hidden');
-  podiumEl.textContent = '';
-  listEl.textContent = '';
-  emptyEl.classList.add('hidden');
+  if (showSkeleton) {
+    skeleton.classList.remove('hidden');
+    podiumEl.textContent = '';
+    listEl.textContent = '';
+    emptyEl.classList.add('hidden');
+  }
 
   try {
-    let rows = [];
+    const botRows = getDailyBots(now, leaderboardPeriod);
+    let realRows = [];
+
     if (store.mode === 'demo') {
-      const combined = [store.profile, ...(store.demoOpponents || [])].filter(Boolean);
-      rows = combined.sort(
-        (a, b) => Number(b.total_duration_seconds || 0) - Number(a.total_duration_seconds || 0)
-      );
+      const calcDemoPeriod = (sessionsList = []) => {
+        let exp = 0;
+        let duration = 0;
+        for (const s of sessionsList) {
+          const ts = new Date(s.completed_at).getTime();
+          if (Number.isFinite(ts) && ts >= range.startMs) {
+            exp += Math.max(0, Number(s.exp_earned) || 0);
+            duration += Math.max(0, Number(s.duration_seconds) || 0);
+          }
+        }
+        return { exp, duration };
+      };
+
+      const candidates = [store.profile, ...(store.demoOpponents || [])].filter(Boolean);
+      realRows = candidates.map((p) => {
+        const isMe = store.user && p.id === store.user.id;
+        const srcSessions = isMe ? store.sessions : store.demoOpponentSessions?.[p.id] || [];
+        const pt = calcDemoPeriod(srcSessions);
+        return {
+          ...p,
+          period_exp: pt.exp,
+          period_duration_seconds: pt.duration,
+        };
+      });
     } else if (supabase && isSupabaseConfigured()) {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, full_name, avatar_url, birth_year, total_exp, total_duration_seconds')
-        .order('total_duration_seconds', { ascending: false })
-        .limit(50);
-      if (error) throw error;
-      rows = data || [];
+      try {
+        const [profilesRes, sessionsRes] = await Promise.all([
+          supabase
+            .from('profiles')
+            .select('id, full_name, avatar_url, birth_year, total_exp, total_duration_seconds')
+            .order('total_duration_seconds', { ascending: false })
+            .limit(100),
+          supabase
+            .from('workout_sessions')
+            .select('user_id, duration_seconds, exp_earned, completed_at')
+            .gte('completed_at', range.startIso)
+            .limit(1000),
+        ]);
+        if (profilesRes.error) throw profilesRes.error;
+        if (sessionsRes.error) throw sessionsRes.error;
+
+        const periodMap = new Map();
+        for (const s of sessionsRes.data || []) {
+          if (!s || !s.user_id) continue;
+          const prev = periodMap.get(s.user_id) || { exp: 0, duration: 0 };
+          prev.exp += Math.max(0, Number(s.exp_earned) || 0);
+          prev.duration += Math.max(0, Number(s.duration_seconds) || 0);
+          periodMap.set(s.user_id, prev);
+        }
+
+        realRows = (profilesRes.data || []).map((p) => {
+          const pt = periodMap.get(p.id) || { exp: 0, duration: 0 };
+          return {
+            ...p,
+            period_exp: pt.exp,
+            period_duration_seconds: pt.duration,
+          };
+        });
+      } catch (err) {
+        if (!silent && !isGuestMode()) {
+          showToast(err.message || 'Gagal memuat pemain online. Menampilkan rival harian.', 'warning');
+        }
+      }
     }
+
+    if (fetchSeq !== leaderboardFetchSeq) return;
+
+    // Gabungkan pemain asli (Supabase) + 10 bot harian, hindari duplikasi ID
+    const byId = new Map();
+    for (const r of realRows) {
+      if (r && r.id) byId.set(r.id, r);
+    }
+    for (const b of botRows) {
+      if (!byId.has(b.id)) byId.set(b.id, b);
+    }
+
+    const rows = Array.from(byId.values()).sort((a, b) => {
+      const durDiff =
+        Number(b.period_duration_seconds || 0) - Number(a.period_duration_seconds || 0);
+      if (durDiff !== 0) return durDiff;
+      const expDiff = Number(b.period_exp || 0) - Number(a.period_exp || 0);
+      if (expDiff !== 0) return expDiff;
+      const totalExpDiff = Number(b.total_exp || 0) - Number(a.total_exp || 0);
+      if (totalExpDiff !== 0) return totalExpDiff;
+      return String(a.full_name || '').localeCompare(String(b.full_name || ''), 'id');
+    });
 
     store.leaderboard = rows;
     renderLeaderboard(rows);
   } catch (err) {
+    if (fetchSeq !== leaderboardFetchSeq) return;
     if (!silent && !isGuestMode()) {
       showToast(err.message || 'Gagal memuat papan peringkat.', 'error');
     }
-    emptyEl.classList.remove('hidden');
+    if (showSkeleton) {
+      emptyEl.classList.remove('hidden');
+    }
   } finally {
-    skeleton.classList.add('hidden');
+    if (fetchSeq === leaderboardFetchSeq && showSkeleton) {
+      skeleton.classList.add('hidden');
+    }
   }
 }
 
@@ -1840,7 +2024,12 @@ function renderLeaderboard(rows) {
 
     const avatar = document.createElement('div');
     avatar.className = 'avatar';
-    renderAvatarElement(avatar, p.full_name, p.avatar_url);
+    const isSlotMe = Boolean(store.user && p.id === store.user.id);
+    renderAvatarElement(avatar, p.full_name, p.avatar_url, {
+      id: p.id,
+      isCurrentUser: isSlotMe,
+      avatarBg: p.avatar_bg,
+    });
 
     const name = document.createElement('span');
     name.className = 'podium-name';
@@ -1848,13 +2037,17 @@ function renderLeaderboard(rows) {
 
     const time = document.createElement('span');
     time.className = 'podium-time';
-    time.textContent = formatDurationCompact(p.total_duration_seconds);
+    time.textContent = formatDurationCompact(p.period_duration_seconds);
+
+    const exp = document.createElement('span');
+    exp.className = 'podium-exp';
+    exp.textContent = `${Number(p.period_exp || 0).toLocaleString('id-ID')} EXP`;
 
     const rankLabel = document.createElement('span');
     rankLabel.className = 'podium-rank-label';
     rankLabel.textContent = `Rank ${r.rank} • ${r.label}`;
 
-    card.append(crown, avatar, name, time, rankLabel);
+    card.append(crown, avatar, name, time, exp, rankLabel);
     podiumEl.appendChild(card);
   }
 
@@ -1879,7 +2072,11 @@ function renderLeaderboard(rows) {
 
     const avatar = document.createElement('div');
     avatar.className = 'avatar';
-    renderAvatarElement(avatar, p.full_name, p.avatar_url);
+    renderAvatarElement(avatar, p.full_name, p.avatar_url, {
+      id: p.id,
+      isCurrentUser: isMe,
+      avatarBg: p.avatar_bg,
+    });
 
     const info = document.createElement('div');
     info.className = 'leader-info';
@@ -1908,11 +2105,11 @@ function renderLeaderboard(rows) {
 
     const time = document.createElement('span');
     time.className = 'leader-time';
-    time.textContent = formatDurationCompact(p.total_duration_seconds);
+    time.textContent = formatDurationCompact(p.period_duration_seconds);
 
     const exp = document.createElement('span');
     exp.className = 'leader-exp';
-    exp.textContent = `${Number(p.total_exp || 0).toLocaleString('id-ID')} EXP`;
+    exp.textContent = `${Number(p.period_exp || 0).toLocaleString('id-ID')} EXP`;
 
     stats.append(time, exp);
     row.append(posEl, avatar, info, stats);
@@ -1929,11 +2126,18 @@ async function openPlayerDetailSheet(player) {
   const lv = getLevelProgress(player.total_exp).level;
   const r = getRankInfo(lv);
 
-  renderAvatarElement($('sheetPlayerAvatar'), player.full_name, player.avatar_url);
+  const now = new Date();
+  const range = getPeriodRangeWib(leaderboardPeriod, now);
+  const isSheetMe = Boolean(store.user && player.id === store.user.id);
+  renderAvatarElement($('sheetPlayerAvatar'), player.full_name, player.avatar_url, {
+    id: player.id,
+    isCurrentUser: isSheetMe,
+    avatarBg: player.avatar_bg,
+  });
   $('sheetPlayerName').textContent = player.full_name || 'Player';
-  $('sheetPlayerMeta').textContent = `Rank ${r.rank} • ${r.label} • ${formatDurationCompact(
-    player.total_duration_seconds
-  )}`;
+  $('sheetPlayerMeta').textContent = `Rank ${r.rank} • ${r.label} • ${range.label}: ${formatDurationCompact(
+    player.period_duration_seconds
+  )} (${Number(player.period_exp || 0).toLocaleString('id-ID')} EXP)`;
 
   listEl.textContent = '';
   emptyEl.classList.add('hidden');
@@ -1942,17 +2146,20 @@ async function openPlayerDetailSheet(player) {
 
   try {
     let sessions = [];
-    if (store.mode === 'demo') {
-      if (store.user && player.id === store.user.id) {
-        sessions = store.sessions;
-      } else {
-        sessions = store.demoOpponentSessions[player.id] || [];
-      }
+    if (player.is_bot) {
+      sessions = getBotSessions(player.id, now, leaderboardPeriod);
+    } else if (store.mode === 'demo') {
+      const baseSessions =
+        store.user && player.id === store.user.id
+          ? store.sessions
+          : store.demoOpponentSessions[player.id] || [];
+      sessions = baseSessions.filter((s) => new Date(s.completed_at).getTime() >= range.startMs);
     } else {
       const { data, error } = await supabase
         .from('workout_sessions')
         .select('id, title, category, description, duration_seconds, exp_earned, completed_at')
         .eq('user_id', player.id)
+        .gte('completed_at', range.startIso)
         .order('completed_at', { ascending: false })
         .limit(30);
       if (error) throw error;
@@ -2051,7 +2258,8 @@ function renderProfilTab() {
   renderAvatarElement(
     $('profileAvatarInner'),
     profile.full_name,
-    pendingAvatarDataUrl || profile.avatar_url
+    pendingAvatarDataUrl || profile.avatar_url,
+    { id: profile.id, isCurrentUser: true }
   );
   $('profileDisplayName').textContent = guest ? 'Tamu LevelUP' : profile.full_name || 'Player Baru';
   $('profileEmail').textContent = guest
@@ -2106,7 +2314,8 @@ function handleAvatarFileChange(e) {
     renderAvatarElement(
       $('profileAvatarInner'),
       store.profile?.full_name,
-      pendingAvatarDataUrl
+      pendingAvatarDataUrl,
+      { id: store.profile?.id, isCurrentUser: true }
     );
     showToast('Pratinjau foto siap! Tekan Simpan Perubahan.', 'info');
   };
@@ -2345,6 +2554,9 @@ async function handleAuthSubmit(e) {
 
 // ---------- Inisialisasi Aplikasi ----------
 async function initApp() {
+  // 0. Kunci warna background profil random user SEKALI saat awal buka aplikasi
+  getOrCreateUserAvatarBg();
+
   // 1. Tema tersimpan di localStorage (default: dark)
   const savedTheme = localStorage.getItem(STORAGE_KEYS.theme) || 'dark';
   applyTheme(savedTheme);
@@ -2403,7 +2615,10 @@ async function initApp() {
     progressViewMode = 'list';
     renderProgressTab();
   });
-  $('refreshLeaderboardBtn').addEventListener('click', () => loadLeaderboard());
+  document.querySelectorAll('#rankPeriodFilter .rank-period-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setLeaderboardPeriod(btn.dataset.period));
+  });
+  updateRankPeriodUI(new Date());
 
   // 2 Card Kategori Kiri-Kanan (Fisik & IQ)
   $('chooseFisikCard').addEventListener('click', () => {
@@ -2473,7 +2688,7 @@ async function initApp() {
   const appShellEl = $('appShell');
   const handleGuestIntercept = (e) => {
     if (!isGuestMode()) return;
-    if (e.target.closest('#headerThemeBtn, #profileThemeBtn, #themeModalBackdrop')) return;
+    if (e.target.closest('#headerThemeBtn, #profileThemeBtn, #themeModalBackdrop, #rankPeriodFilter')) return;
     if (e.target.closest('.bottom-nav')) {
       const navBtn = e.target.closest('.nav-item');
       if (navBtn && navBtn.dataset.tab === 'profil') {
@@ -2550,6 +2765,7 @@ async function initApp() {
   // Optimasi baterai saat browser tab tidak terlihat
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      stopLeaderboardAutoRefresh();
       rankScene?.stop();
       rankGuideScene?.stop();
       ringScene?.stop();
@@ -2561,6 +2777,9 @@ async function initApp() {
         rankGuideScene?.start();
       } else if (store.activeTab === 'level') {
         rankScene?.start();
+      } else if (store.activeTab === 'rank') {
+        loadLeaderboard({ silent: true, showSkeleton: false });
+        startLeaderboardAutoRefresh();
       }
       if (store.activeTab === 'progress') {
         ringScene?.start();
